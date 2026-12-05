@@ -1,0 +1,16 @@
+{
+  "id": "youwen.herdr",
+  "name": "Herdr 控制台",
+  "version": "0.1.0",
+  "apiVersion": 1,
+  "kind": "feature",
+  "entry": "dist/index.js",
+  "styles": ["dist/index.css"],
+  "categories": ["tools"],
+  "formFactors": ["desktop"],
+  "hosts": ["127.0.0.1"],
+  "providerIndependent": true,
+  "inject": ["ui", "slots", "router", "i18n", "storage"],
+  "description": "连接本机 Herdr 本地 Bridge，实时监控与遥控 AI Coding Agents",
+  "author": "Youwenqwq"
+}
