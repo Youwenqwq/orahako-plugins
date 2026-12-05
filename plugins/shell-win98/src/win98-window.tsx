@@ -86,6 +86,7 @@ export interface Win98WindowProps {
     readonly refresh: string
   }
   readonly onRefresh?: () => Promise<void> | void
+  readonly headerActionsSlot?: ReactNode
   readonly onFocus: () => void
   readonly onMinimize: (windowRect: DOMRect | null) => void
   readonly onToggleMaximize: () => void
@@ -118,6 +119,7 @@ export function Win98Window({
   menuActions,
   labels,
   onRefresh,
+  headerActionsSlot,
   onFocus,
   onMinimize,
   onToggleMaximize,
@@ -182,6 +184,7 @@ export function Win98Window({
       const startY = event.clientY
       const curDx = Number(dialog.dataset.w98Dx ?? "0") || 0
       const curDy = Number(dialog.dataset.w98Dy ?? "0") || 0
+      dialog.style.willChange = "translate"
 
       const onMove = (moveEvent: PointerEvent) => {
         const nextDx = curDx + (moveEvent.clientX - startX)
@@ -191,6 +194,7 @@ export function Win98Window({
         dialog.style.translate = `calc(-50% + ${Math.round(nextDx)}px) calc(-50% + ${Math.round(nextDy)}px)`
       }
       const onUp = () => {
+        dialog.style.willChange = ""
         window.removeEventListener("pointermove", onMove)
         window.removeEventListener("pointerup", onUp)
         window.removeEventListener("pointercancel", onUp)
@@ -258,21 +262,52 @@ export function Win98Window({
     const startX = event.clientX
     const startY = event.clientY
     const origin = win.bounds
+    const frameEl = frameRef.current
+    const maxY = Math.max(0, viewport.height - TASKBAR_HEIGHT - 32)
+    let latestDx = 0
+    let latestDy = 0
+
+    if (frameEl) {
+      frameEl.style.willChange = "transform"
+    }
 
     const handleMove = (moveEvent: PointerEvent) => {
-      const dx = moveEvent.clientX - startX
-      const dy = moveEvent.clientY - startY
-      onBoundsChange({
-        ...origin,
-        x: origin.x + dx,
-        y: origin.y + dy,
-      })
+      const rawDx = moveEvent.clientX - startX
+      const rawDy = moveEvent.clientY - startY
+      const clampedX = Math.max(
+        -origin.width + 80,
+        Math.min(viewport.width - 80, origin.x + rawDx)
+      )
+      const clampedY = Math.max(0, Math.min(maxY, origin.y + rawDy))
+      latestDx = clampedX - origin.x
+      latestDy = clampedY - origin.y
+
+      if (frameEl) {
+        frameEl.style.transform = `translate3d(${Math.round(latestDx)}px, ${Math.round(latestDy)}px, 0)`
+      } else {
+        onBoundsChange({
+          ...origin,
+          x: clampedX,
+          y: clampedY,
+        })
+      }
     }
 
     const handleUp = () => {
       window.removeEventListener("pointermove", handleMove)
       window.removeEventListener("pointerup", handleUp)
       window.removeEventListener("pointercancel", handleUp)
+      if (frameEl) {
+        frameEl.style.transform = ""
+        frameEl.style.willChange = ""
+      }
+      if (latestDx !== 0 || latestDy !== 0) {
+        onBoundsChange({
+          ...origin,
+          x: origin.x + latestDx,
+          y: origin.y + latestDy,
+        })
+      }
     }
 
     window.addEventListener("pointermove", handleMove)
@@ -294,8 +329,10 @@ export function Win98Window({
     const startY = event.clientY
     const origin = win.bounds
     const maxH = Math.max(MIN_WINDOW_HEIGHT, viewport.height - TASKBAR_HEIGHT)
+    let rafId = 0
+    let pendingEvent: PointerEvent | null = null
 
-    const handleMove = (moveEvent: PointerEvent) => {
+    const applyResize = (moveEvent: PointerEvent) => {
       const dx = moveEvent.clientX - startX
       const dy = moveEvent.clientY - startY
 
@@ -329,7 +366,28 @@ export function Win98Window({
       onBoundsChange({ x: nextX, y: nextY, width: nextW, height: nextH })
     }
 
+    const handleMove = (moveEvent: PointerEvent) => {
+      pendingEvent = moveEvent
+      if (!rafId) {
+        rafId = window.requestAnimationFrame(() => {
+          rafId = 0
+          if (pendingEvent) {
+            applyResize(pendingEvent)
+            pendingEvent = null
+          }
+        })
+      }
+    }
+
     const handleUp = () => {
+      if (rafId) {
+        window.cancelAnimationFrame(rafId)
+        rafId = 0
+      }
+      if (pendingEvent) {
+        applyResize(pendingEvent)
+        pendingEvent = null
+      }
       setResizingSize(null)
       window.removeEventListener("pointermove", handleMove)
       window.removeEventListener("pointerup", handleUp)
@@ -605,7 +663,27 @@ export function Win98Window({
               </div>
             )}
           </div>
+        </div>
+      )}
 
+      {/* Classic Win98 Rebar Toolbar (shown only when refresh or page actions exist) */}
+      {(headerActionsSlot || onRefresh) && (
+        <div
+          data-win98-toolbar="true"
+          className="w98-toolbar flex shrink-0 items-center gap-1.5 px-1.5 py-[3px] text-[11px] select-none"
+          style={{
+            borderTop: "1px solid var(--w98-shadow)",
+            boxShadow: "inset 0 1px 0 var(--w98-hi)",
+          }}
+        >
+          {/* Iconic Win98 rebar grip handle */}
+          <span
+            aria-hidden="true"
+            className="mr-0.5 inline-block h-[18px] w-[3px] shrink-0"
+            style={{
+              boxShadow: "inset 1px 1px 0 var(--w98-hi), inset -1px -1px 0 var(--w98-shadow)",
+            }}
+          />
           {onRefresh && (
             <button
               type="button"
@@ -614,11 +692,26 @@ export function Win98Window({
               aria-label={labels.refresh}
               title={labels.refresh}
               onClick={handleRefresh}
-              className="w98-btn ml-auto flex items-center gap-1 px-1.5 py-[1px] text-[11px] disabled:opacity-60"
+              className="w98-btn inline-flex h-[22px] shrink-0 items-center justify-center gap-1 px-2 text-[11px] leading-none disabled:opacity-60"
             >
-              <RefreshCw className={`size-3 ${refreshing ? "animate-spin" : ""}`} />
+              <RefreshCw className={`size-3 shrink-0 ${refreshing ? "animate-spin" : ""}`} />
               <span>{labels.refresh}</span>
             </button>
+          )}
+          {headerActionsSlot && (
+            <div
+              data-win98-window-actions="true"
+              className="w98-toolbar-actions flex items-center gap-1"
+              onPointerDown={(event) => event.stopPropagation()}
+            >
+              {DialogScopeProvider ? (
+                <DialogScopeProvider container={hostEl} scopedModal>
+                  {headerActionsSlot}
+                </DialogScopeProvider>
+              ) : (
+                headerActionsSlot
+              )}
+            </div>
           )}
         </div>
       )}

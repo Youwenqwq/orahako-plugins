@@ -176,6 +176,55 @@ html[data-orahako-shell="win98"] body {
   display: none;
 }
 
+/* Hide empty toolbar or empty actions wrapper when slot renders nothing */
+.w98-toolbar:not(:has([data-win98-window-refresh], [data-win98-window-actions] *)) {
+  display: none;
+}
+
+.w98-toolbar-actions:not(:has(*)) {
+  display: none;
+}
+
+/* Uniform 22px Win98 toolbar buttons for page-contributed header actions.
+   Avoid overriding display with !important so responsive classes like md:hidden still work. */
+[data-win98-window-actions="true"] button,
+[data-win98-window-actions="true"] [data-slot="button"] {
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 4px !important;
+  height: 22px !important;
+  min-width: 24px !important;
+  padding: 0 7px !important;
+  border-radius: 0 !important;
+  border: 0 !important;
+  background: var(--w98-face) !important;
+  color: #000000 !important;
+  font-family: var(--w98-font) !important;
+  font-size: 11px !important;
+  line-height: 1 !important;
+  box-shadow:
+    inset 1px 1px 0 var(--w98-hi),
+    inset -1px -1px 0 var(--w98-dark),
+    inset 2px 2px 0 var(--w98-light),
+    inset -2px -2px 0 var(--w98-shadow) !important;
+}
+
+[data-win98-window-actions="true"] button:active:not(:disabled),
+[data-win98-window-actions="true"] [data-slot="button"]:active:not(:disabled) {
+  background: var(--w98-light) !important;
+  box-shadow:
+    inset 1px 1px 0 var(--w98-dark),
+    inset -1px -1px 0 var(--w98-hi),
+    inset 2px 2px 0 var(--w98-shadow),
+    inset -2px -2px 0 var(--w98-light) !important;
+}
+
+[data-win98-window-actions="true"] svg {
+  width: 12px !important;
+  height: 12px !important;
+  flex-shrink: 0 !important;
+}
+
 /* Classic Win98 3D bevel primitives */
 .w98-raised {
   background: var(--w98-face);
@@ -348,7 +397,14 @@ html[data-orahako-shell="win98"] body {
 }
 
 [data-shell="win98"] *::-webkit-scrollbar-track {
-  background: var(--w98-light);
+  background-color: var(--w98-light);
+  background-image:
+    linear-gradient(45deg, var(--w98-hi) 25%, transparent 25%),
+    linear-gradient(-45deg, var(--w98-hi) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, var(--w98-hi) 75%),
+    linear-gradient(-45deg, transparent 75%, var(--w98-hi) 75%);
+  background-size: 2px 2px;
+  background-position: 0 0, 0 1px, 1px -1px, -1px 0;
 }
 
 [data-shell="win98"] *::-webkit-scrollbar-thumb {
@@ -375,14 +431,16 @@ html[data-orahako-shell="win98"] [role="dialog"] {
   border-radius: 0 !important;
   background: var(--w98-face) !important;
   color: #000000 !important;
-  border: 0 !important;
+  border-top: 2px solid var(--w98-light) !important;
+  border-left: 2px solid var(--w98-light) !important;
+  border-right: 2px solid var(--w98-dark) !important;
+  border-bottom: 2px solid var(--w98-dark) !important;
   box-shadow:
-    inset 1px 1px 0 var(--w98-light),
-    inset -1px -1px 0 var(--w98-dark),
-    inset 2px 2px 0 var(--w98-hi),
-    inset -2px -2px 0 var(--w98-shadow),
+    inset 1px 1px 0 var(--w98-hi),
+    inset -1px -1px 0 var(--w98-shadow),
     3px 3px 0 rgba(0, 0, 0, 0.35) !important;
   animation: none !important;
+  transition: none !important;
 }
 
 /* Win98 top titlebar bar on Radix Dialogs */
@@ -393,6 +451,14 @@ html[data-orahako-shell="win98"] [role="dialog"] {
   25%, 75%, 100% {
     background: linear-gradient(90deg, var(--w98-title-a) 0%, var(--w98-title-b) 100%);
   }
+}
+
+html[data-orahako-shell="win98"] [data-slot="drawer-content"] {
+  max-width: 460px !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
+  bottom: 38px !important;
+  border-radius: 0 !important;
 }
 
 html[data-orahako-shell="win98"] [data-slot="dialog-content"] {
@@ -420,9 +486,9 @@ html[data-orahako-shell="win98"] [data-slot="dialog-content"][data-scoped-modal=
 html[data-orahako-shell="win98"] [data-slot="dialog-content"]::before {
   content: "";
   position: absolute;
-  top: 3px;
-  left: 3px;
-  right: 3px;
+  top: 2px;
+  left: 2px;
+  right: 2px;
   height: 22px;
   background: linear-gradient(90deg, var(--w98-title-a) 0%, var(--w98-title-b) 100%);
   pointer-events: none;
@@ -433,8 +499,8 @@ html[data-orahako-shell="win98"] [data-slot="dialog-content"][data-modal-flash="
 }
 
 html[data-orahako-shell="win98"] [data-slot="dialog-close"] {
-  top: 6px !important;
-  right: 6px !important;
+  top: 5px !important;
+  right: 5px !important;
   width: 18px !important;
   height: 16px !important;
   padding: 0 !important;
@@ -457,8 +523,26 @@ html[data-orahako-shell="win98"] [data-slot="dialog-close"] svg {
   height: 11px !important;
 }
 
+html[data-orahako-shell="win98"] [data-slot="dialog-footer"] {
+  background: var(--w98-face) !important;
+  border-top: 1px solid var(--w98-shadow) !important;
+  box-shadow: inset 0 1px 0 var(--w98-hi) !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+  margin-bottom: 0 !important;
+  padding: 10px 0 0 0 !important;
+}
+
 html[data-orahako-shell="win98"] [role="dialog"] [class*="rounded-"] {
   border-radius: 0 !important;
+}
+
+html[data-orahako-shell="win98"] [role="dialog"] [class*="shadow-"] {
+  box-shadow: none !important;
+}
+
+html[data-orahako-shell="win98"] [role="dialog"] [class*="ring-"] {
+  --tw-ring-shadow: 0 0 #0000 !important;
 }
 
 html[data-orahako-shell="win98"] [role="dialog"] [data-slot="button"]:not([data-variant="ghost"]):not([data-variant="link"]) {
@@ -524,7 +608,7 @@ html[data-orahako-shell="win98"] [role="dialog"] [data-slot="select-trigger"] {
   font-family: var(--w98-font);
   font-size: 12px;
   color: #000000;
-  background: #e6e6e2;
+  background: var(--w98-light);
 }
 
 [data-w98-page-viewport="true"] [class*="rounded-"] {
@@ -532,11 +616,24 @@ html[data-orahako-shell="win98"] [role="dialog"] [data-slot="select-trigger"] {
 }
 
 [data-w98-page-viewport="true"] [class*="shadow-"] {
-  box-shadow: none;
+  box-shadow: none !important;
 }
 
-/* Cards -> Classic Win98 raised dialog panels */
-[data-w98-page-viewport="true"] [data-slot="card"] {
+[data-w98-page-viewport="true"] [class*="ring-"] {
+  --tw-ring-shadow: 0 0 #0000 !important;
+}
+
+/* Prevent mobile swipeable tab containers from stretching small desktop windows to 100dvh */
+[data-w98-page-viewport="true"] [data-slot="tabs"],
+[data-w98-page-viewport="true"] [data-slot="swipeable-tabs-panels"],
+html[data-orahako-shell="win98"] [role="dialog"] [data-slot="tabs"],
+html[data-orahako-shell="win98"] [role="dialog"] [data-slot="swipeable-tabs-panels"] {
+  min-height: 0 !important;
+}
+
+/* Cards & GroupedList -> Classic Win98 raised dialog panels */
+[data-w98-page-viewport="true"] [data-slot="card"],
+html[data-orahako-shell="win98"] [role="dialog"] [data-slot="card"] {
   background: var(--w98-face) !important;
   color: #000000 !important;
   border: 0 !important;
@@ -547,9 +644,81 @@ html[data-orahako-shell="win98"] [role="dialog"] [data-slot="select-trigger"] {
     inset -2px -2px 0 var(--w98-shadow) !important;
 }
 
-/* Buttons -> Classic 3D beveled Win98 buttons */
+[data-w98-page-viewport="true"] [data-slot="grouped-list-icon"],
+html[data-orahako-shell="win98"] [role="dialog"] [data-slot="grouped-list-icon"],
+[data-w98-page-viewport="true"] [data-slot="card"] span[class*="bg-primary/"],
+html[data-orahako-shell="win98"] [role="dialog"] [data-slot="card"] span[class*="bg-primary/"] {
+  background: var(--w98-light) !important;
+  color: var(--w98-accent) !important;
+  box-shadow:
+    inset 1px 1px 0 var(--w98-shadow),
+    inset -1px -1px 0 var(--w98-hi) !important;
+}
+
+/* Avatars -> Classic Win98 sunken portrait frame (strip circular ::after border) */
+[data-w98-page-viewport="true"] [data-slot="avatar"],
+html[data-orahako-shell="win98"] [role="dialog"] [data-slot="avatar"] {
+  border-radius: 0 !important;
+  background: var(--w98-face) !important;
+  padding: 2px !important;
+  overflow: hidden !important;
+  box-shadow:
+    inset 1px 1px 0 var(--w98-shadow),
+    inset -1px -1px 0 var(--w98-hi),
+    inset 2px 2px 0 var(--w98-dark),
+    inset -2px -2px 0 var(--w98-light) !important;
+}
+
+[data-w98-page-viewport="true"] [data-slot="avatar"]::after,
+html[data-orahako-shell="win98"] [role="dialog"] [data-slot="avatar"]::after {
+  display: none !important;
+  border-radius: 0 !important;
+}
+
+[data-w98-page-viewport="true"] [data-slot="avatar-image"],
+[data-w98-page-viewport="true"] [data-slot="avatar-fallback"],
+html[data-orahako-shell="win98"] [role="dialog"] [data-slot="avatar-image"],
+html[data-orahako-shell="win98"] [role="dialog"] [data-slot="avatar-fallback"] {
+  border-radius: 0 !important;
+}
+
+[data-w98-page-viewport="true"] [data-slot="avatar-fallback"],
+html[data-orahako-shell="win98"] [role="dialog"] [data-slot="avatar-fallback"] {
+  background: var(--w98-light) !important;
+  color: var(--w98-accent) !important;
+  font-weight: 700 !important;
+}
+
+/* Alerts -> Classic Win98 etched notice panels */
+[data-w98-page-viewport="true"] [data-slot="alert"],
+html[data-orahako-shell="win98"] [role="dialog"] [data-slot="alert"] {
+  background: var(--w98-light) !important;
+  color: #000000 !important;
+  border: 1px solid var(--w98-shadow) !important;
+  box-shadow: inset 1px 1px 0 var(--w98-hi) !important;
+}
+
+[data-w98-page-viewport="true"] [data-slot="alert"][data-variant="destructive"],
+html[data-orahako-shell="win98"] [role="dialog"] [data-slot="alert"][data-variant="destructive"] {
+  background: #fff0f0 !important;
+  color: #a80000 !important;
+  border-color: #a80000 !important;
+}
+
+/* ToggleGroup container -> strip modern muted capsule wrapper */
+[data-w98-page-viewport="true"] [data-slot="toggle-group"],
+html[data-orahako-shell="win98"] [role="dialog"] [data-slot="toggle-group"] {
+  background: transparent !important;
+  padding: 0 !important;
+  gap: 2px !important;
+}
+
+/* Buttons & Toggles -> Classic 3D beveled Win98 buttons */
 [data-w98-page-viewport="true"] [data-slot="button"]:not([data-variant="ghost"]):not([data-variant="link"]),
-[data-w98-page-viewport="true"] [data-slot="toggle-group-item"] {
+[data-w98-page-viewport="true"] [data-slot="toggle"],
+[data-w98-page-viewport="true"] [data-slot="toggle-group-item"],
+html[data-orahako-shell="win98"] [role="dialog"] [data-slot="toggle"],
+html[data-orahako-shell="win98"] [role="dialog"] [data-slot="toggle-group-item"] {
   background: var(--w98-face) !important;
   color: #000000 !important;
   border: 0 !important;
@@ -564,9 +733,35 @@ html[data-orahako-shell="win98"] [role="dialog"] [data-slot="select-trigger"] {
   font-weight: 600;
 }
 
-[data-w98-page-viewport="true"] [data-slot="button"]:not([data-variant="ghost"]):not([data-variant="link"]):active:not(:disabled),
-[data-w98-page-viewport="true"] [data-slot="toggle-group-item"][data-state="on"] {
-  background: var(--w98-light) !important;
+/* Classic Win98 etched-gray disabled button label (keep crisp 3D bevel instead of washed-out opacity) */
+[data-w98-page-viewport="true"] [data-slot="button"]:not([data-variant="ghost"]):not([data-variant="link"]):disabled,
+html[data-orahako-shell="win98"] [role="dialog"] [data-slot="button"]:not([data-variant="ghost"]):not([data-variant="link"]):disabled {
+  opacity: 1 !important;
+  color: var(--w98-shadow) !important;
+  text-shadow: 1px 1px 0 var(--w98-hi) !important;
+}
+
+/* FilterChips -> Classic Win98 3D toggle buttons */
+[data-w98-page-viewport="true"] button.rounded-full.border:not([data-slot]),
+html[data-orahako-shell="win98"] [role="dialog"] button.rounded-full.border:not([data-slot]) {
+  background: var(--w98-face) !important;
+  color: #000000 !important;
+  border: 0 !important;
+  padding: 4px 10px !important;
+  font-size: 12px !important;
+  line-height: 1.25 !important;
+  box-shadow:
+    inset 1px 1px 0 var(--w98-hi),
+    inset -1px -1px 0 var(--w98-dark),
+    inset 2px 2px 0 var(--w98-light),
+    inset -2px -2px 0 var(--w98-shadow) !important;
+}
+
+[data-w98-page-viewport="true"] button.rounded-full.border.bg-primary:not([data-slot]),
+html[data-orahako-shell="win98"] [role="dialog"] button.rounded-full.border.bg-primary:not([data-slot]) {
+  background: var(--w98-accent) !important;
+  color: var(--w98-accent-fg) !important;
+  font-weight: 700 !important;
   box-shadow:
     inset 1px 1px 0 var(--w98-dark),
     inset -1px -1px 0 var(--w98-hi),
@@ -574,12 +769,79 @@ html[data-orahako-shell="win98"] [role="dialog"] [data-slot="select-trigger"] {
     inset -2px -2px 0 var(--w98-light) !important;
 }
 
-/* Inputs, Textareas, Select Triggers -> Sunken white fields */
-[data-w98-page-viewport="true"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
-[data-w98-page-viewport="true"] textarea,
-[data-w98-page-viewport="true"] select,
-[data-w98-page-viewport="true"] [data-slot="input"],
-[data-w98-page-viewport="true"] [data-slot="select-trigger"] {
+[data-w98-page-viewport="true"] [data-slot="button"]:not([data-variant="ghost"]):not([data-variant="link"]):active:not(:disabled),
+[data-w98-page-viewport="true"] [data-slot="toggle"][data-state="on"],
+[data-w98-page-viewport="true"] [data-slot="toggle"][aria-pressed="true"],
+[data-w98-page-viewport="true"] [data-slot="toggle-group-item"][data-state="on"],
+[data-w98-page-viewport="true"] [data-slot="toggle-group-item"][aria-pressed="true"],
+html[data-orahako-shell="win98"] [role="dialog"] [data-slot="toggle"][data-state="on"],
+html[data-orahako-shell="win98"] [role="dialog"] [data-slot="toggle"][aria-pressed="true"],
+html[data-orahako-shell="win98"] [role="dialog"] [data-slot="toggle-group-item"][data-state="on"],
+html[data-orahako-shell="win98"] [role="dialog"] [data-slot="toggle-group-item"][aria-pressed="true"] {
+  background: var(--w98-light) !important;
+  color: #000000 !important;
+  box-shadow:
+    inset 1px 1px 0 var(--w98-dark),
+    inset -1px -1px 0 var(--w98-hi),
+    inset 2px 2px 0 var(--w98-shadow),
+    inset -2px -2px 0 var(--w98-light) !important;
+}
+
+/* Switches, Sliders & Checkboxes -> Classic Win98 sunken tracks & beveled thumbs */
+[data-w98-page-viewport="true"] [data-slot="switch"],
+html[data-orahako-shell="win98"] [role="dialog"] [data-slot="switch"] {
+  background: var(--w98-light) !important;
+  border: 0 !important;
+  padding: 2px !important;
+  box-sizing: border-box !important;
+  box-shadow:
+    inset 1px 1px 0 var(--w98-shadow),
+    inset -1px -1px 0 var(--w98-hi),
+    inset 2px 2px 0 var(--w98-dark),
+    inset -2px -2px 0 var(--w98-light) !important;
+}
+
+[data-w98-page-viewport="true"] [data-slot="switch"][data-state="checked"],
+html[data-orahako-shell="win98"] [role="dialog"] [data-slot="switch"][data-state="checked"] {
+  background: var(--w98-accent) !important;
+}
+
+[data-w98-page-viewport="true"] [data-slot="switch-thumb"],
+html[data-orahako-shell="win98"] [role="dialog"] [data-slot="switch-thumb"] {
+  background: var(--w98-face) !important;
+  box-shadow:
+    inset 1px 1px 0 var(--w98-hi),
+    inset -1px -1px 0 var(--w98-dark),
+    inset 2px 2px 0 var(--w98-light),
+    inset -2px -2px 0 var(--w98-shadow) !important;
+}
+
+[data-w98-page-viewport="true"] [data-slot="slider-track"],
+html[data-orahako-shell="win98"] [role="dialog"] [data-slot="slider-track"] {
+  background: #ffffff !important;
+  box-shadow:
+    inset 1px 1px 0 var(--w98-shadow),
+    inset -1px -1px 0 var(--w98-hi) !important;
+}
+
+[data-w98-page-viewport="true"] [data-slot="slider-range"],
+html[data-orahako-shell="win98"] [role="dialog"] [data-slot="slider-range"] {
+  background: var(--w98-accent) !important;
+}
+
+[data-w98-page-viewport="true"] [data-slot="slider-thumb"],
+html[data-orahako-shell="win98"] [role="dialog"] [data-slot="slider-thumb"] {
+  background: var(--w98-face) !important;
+  border: 0 !important;
+  box-shadow:
+    inset 1px 1px 0 var(--w98-hi),
+    inset -1px -1px 0 var(--w98-dark),
+    inset 2px 2px 0 var(--w98-light),
+    inset -2px -2px 0 var(--w98-shadow) !important;
+}
+
+[data-w98-page-viewport="true"] [data-slot="checkbox"],
+html[data-orahako-shell="win98"] [role="dialog"] [data-slot="checkbox"] {
   background: #ffffff !important;
   color: #000000 !important;
   border: 0 !important;
@@ -590,8 +852,47 @@ html[data-orahako-shell="win98"] [role="dialog"] [data-slot="select-trigger"] {
     inset -2px -2px 0 var(--w98-light) !important;
 }
 
+[data-w98-page-viewport="true"] [data-slot="checkbox"][data-state="checked"],
+html[data-orahako-shell="win98"] [role="dialog"] [data-slot="checkbox"][data-state="checked"] {
+  background: var(--w98-accent) !important;
+  color: var(--w98-accent-fg) !important;
+}
+
+/* Inputs, Textareas, Select Triggers -> Sunken white fields */
+[data-w98-page-viewport="true"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+[data-w98-page-viewport="true"] textarea,
+[data-w98-page-viewport="true"] select,
+[data-w98-page-viewport="true"] [data-slot="input"],
+[data-w98-page-viewport="true"] [data-slot="input-group"],
+[data-w98-page-viewport="true"] [data-slot="select-trigger"],
+html[data-orahako-shell="win98"] [role="dialog"] [data-slot="input-group"] {
+  background: #ffffff !important;
+  color: #000000 !important;
+  border: 0 !important;
+  box-shadow:
+    inset 1px 1px 0 var(--w98-shadow),
+    inset -1px -1px 0 var(--w98-hi),
+    inset 2px 2px 0 var(--w98-dark),
+    inset -2px -2px 0 var(--w98-light) !important;
+}
+
+/* Keep InputGroup inner control & addon seamless inside the unified sunken field */
+[data-w98-page-viewport="true"] [data-slot="input-group"] [data-slot="input-group-control"],
+html[data-orahako-shell="win98"] [role="dialog"] [data-slot="input-group"] [data-slot="input-group-control"] {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+[data-w98-page-viewport="true"] [data-slot="input-group"] [data-slot="input-group-addon"],
+html[data-orahako-shell="win98"] [role="dialog"] [data-slot="input-group"] [data-slot="input-group-addon"] {
+  background: transparent !important;
+  color: var(--w98-shadow) !important;
+}
+
 /* Progress Bars -> Iconic Win98 sunken track + segmented blue blocks */
-[data-w98-page-viewport="true"] [data-slot="progress"] {
+[data-w98-page-viewport="true"] [data-slot="progress"],
+html[data-orahako-shell="win98"] [role="dialog"] [data-slot="progress"] {
   height: 16px !important;
   padding: 2px !important;
   background: #ffffff !important;
@@ -602,7 +903,8 @@ html[data-orahako-shell="win98"] [role="dialog"] [data-slot="select-trigger"] {
     inset -2px -2px 0 var(--w98-light) !important;
 }
 
-[data-w98-page-viewport="true"] [data-slot="progress-indicator"] {
+[data-w98-page-viewport="true"] [data-slot="progress-indicator"],
+html[data-orahako-shell="win98"] [role="dialog"] [data-slot="progress-indicator"] {
   background: repeating-linear-gradient(
     90deg,
     var(--w98-accent) 0px,
@@ -612,16 +914,26 @@ html[data-orahako-shell="win98"] [role="dialog"] [data-slot="select-trigger"] {
   ) !important;
 }
 
-/* Tabs -> Classic Win98 folder tab strip */
-[data-w98-page-viewport="true"] [data-slot="tabs-list"] {
+/* Tabs -> Classic Win98 property-sheet folder tab strip */
+[data-w98-page-viewport="true"] [data-slot="tabs-list"],
+html[data-orahako-shell="win98"] [role="dialog"] [data-slot="tabs-list"] {
   background: transparent !important;
+  align-items: flex-end !important;
   gap: 2px;
-  padding: 0 !important;
+  padding: 2px 2px 0 2px !important;
+  height: auto !important;
+  border-bottom: 1px solid var(--w98-hi) !important;
+  box-shadow: inset 0 -1px 0 var(--w98-shadow) !important;
 }
 
-[data-w98-page-viewport="true"] [data-slot="tabs-trigger"] {
+[data-w98-page-viewport="true"] [data-slot="tabs-trigger"],
+html[data-orahako-shell="win98"] [role="dialog"] [data-slot="tabs-trigger"] {
+  min-height: 26px !important;
+  margin-bottom: 1px !important;
+  padding: 4px 12px !important;
   background: var(--w98-face) !important;
-  color: #000000 !important;
+  color: #202020 !important;
+  border: 0 !important;
   box-shadow:
     inset 1px 1px 0 var(--w98-hi),
     inset -1px 0 0 var(--w98-dark),
@@ -629,18 +941,32 @@ html[data-orahako-shell="win98"] [role="dialog"] [data-slot="select-trigger"] {
     inset -2px 0 0 var(--w98-shadow) !important;
 }
 
-[data-w98-page-viewport="true"] [data-slot="tabs-trigger"][data-state="active"] {
+[data-w98-page-viewport="true"] [data-slot="tabs-trigger"]::after,
+html[data-orahako-shell="win98"] [role="dialog"] [data-slot="tabs-trigger"]::after {
+  display: none !important;
+}
+
+[data-w98-page-viewport="true"] [data-slot="tabs-trigger"][data-state="active"],
+html[data-orahako-shell="win98"] [role="dialog"] [data-slot="tabs-trigger"][data-state="active"] {
+  position: relative !important;
+  z-index: 1 !important;
+  min-height: 29px !important;
+  margin-bottom: -1px !important;
+  padding-bottom: 6px !important;
   background: var(--w98-light) !important;
+  color: #000000 !important;
   font-weight: 700;
 }
 
 /* Tables -> Sunken white listview with raised Win98 column headers */
-[data-w98-page-viewport="true"] table {
+[data-w98-page-viewport="true"] table,
+html[data-orahako-shell="win98"] [role="dialog"] table {
   background: #ffffff;
   border-collapse: collapse;
 }
 
-[data-w98-page-viewport="true"] th {
+[data-w98-page-viewport="true"] th,
+html[data-orahako-shell="win98"] [role="dialog"] th {
   background: var(--w98-face) !important;
   color: #000000 !important;
   font-weight: 600;
@@ -652,22 +978,25 @@ html[data-orahako-shell="win98"] [role="dialog"] [data-slot="select-trigger"] {
     inset -2px -2px 0 var(--w98-shadow);
 }
 
-[data-w98-page-viewport="true"] td {
+[data-w98-page-viewport="true"] td,
+html[data-orahako-shell="win98"] [role="dialog"] td {
   border-bottom: 1px solid #d8d8d4;
 }
 
 /* Badges -> Etched Win98 tags */
-[data-w98-page-viewport="true"] [data-slot="badge"] {
-  background: var(--w98-light);
-  color: #000000;
-  border: 1px solid var(--w98-shadow);
-  box-shadow: inset 1px 1px 0 var(--w98-hi);
+[data-w98-page-viewport="true"] [data-slot="badge"],
+html[data-orahako-shell="win98"] [role="dialog"] [data-slot="badge"] {
+  background: var(--w98-light) !important;
+  color: #000000 !important;
+  border: 1px solid var(--w98-shadow) !important;
+  box-shadow: inset 1px 1px 0 var(--w98-hi) !important;
 }
 
 /* Separators -> Win98 2px etched groove */
-[data-w98-page-viewport="true"] [data-slot="separator"] {
+[data-w98-page-viewport="true"] [data-slot="separator"],
+html[data-orahako-shell="win98"] [role="dialog"] [data-slot="separator"] {
   background: var(--w98-shadow) !important;
-  box-shadow: 0 1px 0 var(--w98-hi);
+  box-shadow: 0 1px 0 var(--w98-hi) !important;
 }
 
 /* ============================================================================
@@ -697,6 +1026,8 @@ html[data-orahako-shell="win98"] [data-sonner-toast] {
   border: 1px solid #000000 !important;
   border-radius: 7px !important;
   box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.28) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   font-family: var(--w98-font) !important;
   font-size: 12px !important;
   padding: 10px 14px !important;
@@ -746,7 +1077,8 @@ html[data-orahako-shell="win98"] [data-sonner-toast] [data-description] {
   color: #303030 !important;
 }
 
-html[data-orahako-shell="win98"] [data-sonner-toast] [data-button] {
+html[data-orahako-shell="win98"] [data-sonner-toast] [data-button],
+html[data-orahako-shell="win98"] [data-sonner-toast] [data-cancel] {
   background: var(--w98-face) !important;
   color: #000000 !important;
   border: 0 !important;

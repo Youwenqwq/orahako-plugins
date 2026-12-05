@@ -17,6 +17,7 @@ import {
   type ViewportSize,
 } from "./window-manager"
 import { resolveWin98IconKind } from "./win98-icons"
+import { buildWin98Styles } from "./win98-styles"
 
 const DESKTOP: ViewportSize = { width: 1280, height: 800 }
 
@@ -169,5 +170,21 @@ describe("Win98 window-manager", () => {
     expect(resolveWin98IconKind({ pluginId: "orahako.settings" })).toBe("settings")
     expect(resolveWin98IconKind({ pluginId: "orahako.plugin-manager" })).toBe("plugins")
     expect(resolveWin98IconKind({ pluginId: "orahako.ecard" })).toBe("wallet")
+  })
+
+  it("skins updated UI SDK primitives across both viewports and dialogs", () => {
+    const css = buildWin98Styles("standard")
+    expect(css).toContain('[data-slot="swipeable-tabs-panels"]')
+    expect(css).toContain('[data-slot="grouped-list-icon"]')
+    expect(css).toContain('[data-slot="toggle-group"]')
+    expect(css).toContain('[data-slot="switch"]')
+    expect(css).toContain('[data-slot="slider-thumb"]')
+    expect(css).toContain('[data-slot="alert"]')
+    expect(css).toContain('[data-slot="tabs-trigger"]::after')
+    expect(css).toContain('[role="dialog"] [data-slot="card"]')
+    expect(css).toContain('[data-slot="avatar"]::after')
+    expect(css).toContain('[data-slot="input-group-control"]')
+    expect(css).toContain("backdrop-filter: none !important;")
+    expect(css).toContain("[data-cancel]")
   })
 })

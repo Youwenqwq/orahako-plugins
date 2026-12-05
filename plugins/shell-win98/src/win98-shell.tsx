@@ -201,12 +201,35 @@ export const Win98Shell: SlotComponent<Win98ShellProps> = (props) => {
 
   const lastSyncedHrefRef = useRef<string | null>(null)
 
-  // Apply root attribute so portals & body inherit Win98 styling cleanly, and clean up on unmount
+  // Apply root attribute so portals & body inherit Win98 styling cleanly,
+  // temporarily suppress html.dark so modern dark:* utilities cannot bleed into
+  // the classic light Win98 palette, and restore cleanly on unmount.
   useEffect(() => {
     if (typeof document === "undefined") return
     const root = document.documentElement
     root.dataset.orahakoShell = "win98"
+
+    let restoreDark = root.classList.contains("dark")
+    if (restoreDark) {
+      root.classList.remove("dark")
+    }
+
+    const observer =
+      typeof MutationObserver !== "undefined"
+        ? new MutationObserver(() => {
+            if (root.classList.contains("dark")) {
+              restoreDark = true
+              root.classList.remove("dark")
+            }
+          })
+        : null
+    observer?.observe(root, { attributes: true, attributeFilter: ["class"] })
+
     return () => {
+      observer?.disconnect()
+      if (restoreDark) {
+        root.classList.add("dark")
+      }
       if (root.dataset.orahakoShell === "win98") {
         delete root.dataset.orahakoShell
       }
@@ -361,6 +384,11 @@ export const Win98Shell: SlotComponent<Win98ShellProps> = (props) => {
   }, [t, viewport])
 
   const activeWindowId = useMemo(() => getTopFocusedWindowId(windows), [windows])
+  const activePluginWindowId = useMemo(() => {
+    if (!activeWindowId) return null
+    const win = windows.find((candidate) => candidate.id === activeWindowId)
+    return win && !win.minimized && win.kind === "plugin-page" ? win.id : null
+  }, [activeWindowId, windows])
 
   const handleFocusWindow = useCallback(
     (win: DesktopWindow) => {
@@ -760,12 +788,13 @@ export const Win98Shell: SlotComponent<Win98ShellProps> = (props) => {
       {isFullscreenRoute ? (
         <div className="flex h-full w-full items-center justify-center p-4">
           <div className="w98-window flex max-h-[90vh] w-full max-w-[540px] flex-col p-[3px]">
-            <div className="w98-titlebar-active flex h-[22px] items-center gap-1.5 px-1.5">
+            <div className="w98-titlebar-active flex h-[22px] shrink-0 items-center gap-1.5 px-1.5">
               <Win98Icon kind="start" size={14} />
               <span className="text-[12px] font-bold">{t("shell.logonTitle")}</span>
             </div>
             <div
-              className="w98-sunken mt-[2px] flex-1 overflow-auto bg-white p-3"
+              className="w98-sunken mt-[2px] min-h-0 overflow-auto bg-white p-3"
+              style={{ containerType: "normal" }}
               data-w98-page-viewport="true"
             >
               {children}
@@ -864,6 +893,7 @@ export const Win98Shell: SlotComponent<Win98ShellProps> = (props) => {
               loadingStatusText={loadingStatusText}
               isHttpLoading={isHttpLoading}
               onRefresh={pagePullRefresh ? () => pagePullRefresh.onRefresh() : undefined}
+              headerActionsSlot={activePluginWindowId === win.id ? headerActionsNode : undefined}
               menuActions={{
                 onCascade: () => setWindows((prev) => cascadeWindows(prev, viewport)),
                 onTileH: () => setWindows((prev) => tileWindows(prev, viewport, "horizontal")),
@@ -1006,7 +1036,7 @@ export const Win98Shell: SlotComponent<Win98ShellProps> = (props) => {
             onSwitchDefaultShell={() => selectShell(undefined)}
             onTaskButtonClick={handleTaskButtonClick}
             activitySlot={activityNode}
-            headerActionsSlot={headerActionsNode}
+            headerActionsSlot={activePluginWindowId ? null : headerActionsNode}
             isNetworkBusy={isHttpLoading}
             networkTooltip={isHttpLoading ? loadingStatusText : t("shell.ready")}
             labels={{
