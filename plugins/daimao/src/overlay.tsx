@@ -28,6 +28,13 @@ export type DaimaoOverlayProps = DerivedComponentProps<
   DaimaoOverlayInject
 >
 
+function readRootCssPx(propertyName: string): number {
+  if (typeof window === "undefined" || typeof document === "undefined") return 0
+  const raw = window.getComputedStyle(document.documentElement).getPropertyValue(propertyName).trim()
+  const parsed = Number.parseFloat(raw)
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0
+}
+
 function viewportBounds(width: number, height: number): {
   minX: number
   maxX: number
@@ -37,11 +44,16 @@ function viewportBounds(width: number, height: number): {
   if (typeof window === "undefined") {
     return { minX: VIEWPORT_MARGIN, maxX: VIEWPORT_MARGIN, minY: VIEWPORT_MARGIN, maxY: VIEWPORT_MARGIN }
   }
+  const safeTop = readRootCssPx("--safe-area-inset-top")
+  const safeBottom = readRootCssPx("--safe-area-inset-bottom")
+  const mobileBottomNav = readRootCssPx("--mobile-bottom-nav-height")
+  const bottomReserve = Math.max(safeBottom, mobileBottomNav)
+  const minY = VIEWPORT_MARGIN + safeTop
   return {
     minX: VIEWPORT_MARGIN,
     maxX: Math.max(VIEWPORT_MARGIN, window.innerWidth - width - VIEWPORT_MARGIN),
-    minY: VIEWPORT_MARGIN,
-    maxY: Math.max(VIEWPORT_MARGIN, window.innerHeight - height - VIEWPORT_MARGIN),
+    minY,
+    maxY: Math.max(minY, window.innerHeight - height - VIEWPORT_MARGIN - bottomReserve),
   }
 }
 
@@ -411,6 +423,15 @@ export const DaimaoOverlay: SlotComponent<DaimaoOverlayProps> = (props) => {
     }
   }
 
+  const clearDrag = useCallback(() => {
+    const wasMoved = dragStateRef.current?.moved === true
+    dragStateRef.current = null
+    if (wasMoved) {
+      setDragging(false)
+      setDragPos(null)
+    }
+  }, [])
+
   const handlePointerUp = (event: React.PointerEvent<HTMLCanvasElement>) => {
     const drag = dragStateRef.current
     if (!drag || drag.pointerId !== event.pointerId) return
@@ -510,7 +531,8 @@ export const DaimaoOverlay: SlotComponent<DaimaoOverlayProps> = (props) => {
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
-          onPointerCancel={handlePointerUp}
+          onPointerCancel={clearDrag}
+          onLostPointerCapture={clearDrag}
           style={{ width, height }}
           className={
             clickThrough
