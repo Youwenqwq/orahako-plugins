@@ -19,8 +19,10 @@ import {
   ResponsiveModalFooter,
   ResponsiveModalHeader,
   ResponsiveModalTitle,
+  ResponsiveSelect,
   Skeleton,
   Spinner,
+  useIsMobile,
 } from "@orahako/ui-primitives"
 import type { LibrarySeatController } from "../controller"
 import type { LibrarySeatDictionary } from "../i18n"
@@ -85,6 +87,7 @@ function dateWithOffset(days: number): Date {
 
 export const LibraryRoomsPage: SlotComponent<LibraryRoomsPageProps> = (props) => {
   const { t, controller, registerRefresh } = props
+  const isMobile = useIsMobile()
 
   const [authError, setAuthError] = useState<string | null>(null)
   const [initializing, setInitializing] = useState(true)
@@ -363,23 +366,241 @@ export const LibraryRoomsPage: SlotComponent<LibraryRoomsPageProps> = (props) =>
     )
   }
 
+  const renderRoomItem = ({
+    room,
+    avail,
+    occupied,
+    freeSlots,
+  }: (typeof sortedRoomEntries)[number]) => {
+    const maxMins = room.resvRule?.maxResvTime ?? 240
+
+    return (
+      <div
+        key={room.devId}
+        className={
+          isMobile
+            ? "flex flex-col gap-3 px-4 py-3.5"
+            : "flex flex-col justify-between gap-3 rounded-2xl bg-card px-4 py-3.5 shadow-xs"
+        }
+      >
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-sm font-semibold text-foreground">{room.devName}</span>
+              <Badge variant="secondary" className="h-4.5 px-1.5 text-[10px]">
+                {t("rooms.capacity", { min: room.minUser, max: room.maxUser })}
+              </Badge>
+            </div>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              {room.labName} · {t("rooms.openHours", { start: room.openStart, end: room.openEnd })}
+            </p>
+          </div>
+          <Button
+            size="sm"
+            variant={avail.available ? "default" : "outline"}
+            disabled={!avail.available}
+            onClick={() => setBookingTarget({ room, begin: startTime, end: endTime })}
+          >
+            {reasonLabel(avail)}
+          </Button>
+        </div>
+
+        {/* Decoupled 08:00-22:00 timeline: flat room-state track + hollow selection caliper */}
+        <div className="flex flex-col gap-1.5">
+          <div className="relative flex h-4 items-center">
+            <div className="relative h-2.5 w-full overflow-hidden rounded-full bg-muted">
+              {pastPct > 0 && (
+                <div
+                  className="absolute inset-y-0 left-0 bg-foreground/15 dark:bg-foreground/12"
+                  style={{ width: `${pastPct}%` }}
+                />
+              )}
+              {occupied.map((seg) => {
+                const left = toTimelinePct(seg.startMin)
+                const right = toTimelinePct(seg.endMin)
+                return (
+                  <div
+                    key={`${seg.startMin}-${seg.endMin}`}
+                    title={`${seg.startLabel}–${seg.endLabel}`}
+                    className="absolute inset-y-0 bg-rose-500/70 dark:bg-rose-500/60"
+                    style={{ left: `${left}%`, width: `${Math.max(1, right - left)}%` }}
+                  />
+                )
+              })}
+            </div>
+            {selEndPct > selStartPct && (
+              <div
+                className={`pointer-events-none absolute inset-y-0 rounded-[5px] border-2 bg-transparent ${
+                  avail.available
+                    ? "border-foreground"
+                    : "border-rose-600 dark:border-rose-400"
+                }`}
+                style={{
+                  left: `${selStartPct}%`,
+                  width: `${Math.max(2, selEndPct - selStartPct)}%`,
+                }}
+              />
+            )}
+          </div>
+          <div className="relative h-3.5 font-mono text-[10px] text-muted-foreground">
+            {TIMELINE_TICK_MINS.map((tickMin) => {
+              const pct = toTimelinePct(tickMin)
+              const align =
+                tickMin === TIMELINE_START_MIN
+                  ? "left-0"
+                  : tickMin === TIMELINE_END_MIN
+                    ? "right-0"
+                    : "-translate-x-1/2"
+              return (
+                <span
+                  key={tickMin}
+                  className={`absolute top-0 ${align}`}
+                  style={
+                    tickMin === TIMELINE_START_MIN || tickMin === TIMELINE_END_MIN
+                      ? undefined
+                      : { left: `${pct}%` }
+                  }
+                >
+                  {minutesToHHmm(tickMin)}
+                </span>
+              )
+            })}
+          </div>
+        </div>
+
+        {/* Direct-pick free slot pills */}
+        {freeSlots.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] text-muted-foreground">{t("rooms.freeSlotsLabel")}:</span>
+            {freeSlots.map((slot) => {
+              const slotDur = Math.min(slot.endMin - slot.startMin, Math.min(120, maxMins))
+              const quickEnd = minutesToHHmm(slot.startMin + slotDur)
+              return (
+                <button
+                  key={`${slot.startMin}-${slot.endMin}`}
+                  type="button"
+                  onClick={() => {
+                    setStartTime(slot.startLabel)
+                    setEndTime(quickEnd)
+                    setBookingTarget({ room, begin: slot.startLabel, end: quickEnd })
+                  }}
+                  className="rounded-lg bg-emerald-500/12 px-2 py-0.5 font-mono text-[11px] font-medium text-emerald-700 transition-colors hover:bg-emerald-500/20 dark:text-emerald-300"
+                >
+                  {slot.startLabel}–{slot.endLabel}
+                </button>
+              )
+            })}
+          </div>
+        ) : (
+          <p className="text-[11px] text-muted-foreground">{t("rooms.noFreeSlots")}</p>
+        )}
+      </div>
+    )
+  }
+
   return (
     <div className="flex flex-col gap-3.5">
-      {/* Single clean selector pill matching Orahako's soft surface language */}
-      <button
-        type="button"
-        onClick={() => setFilterDrawerOpen(true)}
-        className="flex h-10 w-full items-center justify-between gap-2 rounded-full bg-secondary/80 px-4 text-left shadow-xs backdrop-blur-xl transition-opacity active:opacity-80"
-      >
-        <div className="flex min-w-0 items-center gap-1.5 truncate text-xs">
-          <span className="truncate font-medium text-foreground">
-            {activeKind?.kindName ?? t("tabs.rooms")}
-          </span>
-          <span className="shrink-0 text-muted-foreground">·</span>
-          <span className="shrink-0 font-mono text-muted-foreground">{timeSummary}</span>
+      {isMobile ? (
+        <button
+          type="button"
+          onClick={() => setFilterDrawerOpen(true)}
+          className="flex h-10 w-full items-center justify-between gap-2 rounded-full bg-secondary/80 px-4 text-left shadow-xs backdrop-blur-xl transition-opacity active:opacity-80"
+        >
+          <div className="flex min-w-0 items-center gap-1.5 truncate text-xs">
+            <span className="truncate font-medium text-foreground">
+              {activeKind?.kindName ?? t("tabs.rooms")}
+            </span>
+            <span className="shrink-0 text-muted-foreground">·</span>
+            <span className="shrink-0 font-mono text-muted-foreground">{timeSummary}</span>
+          </div>
+          <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
+        </button>
+      ) : (
+        <div
+          data-rooms-desktop-toolbar=""
+          className="flex flex-wrap items-center gap-2 rounded-2xl bg-card/85 p-2 shadow-xs backdrop-blur-md"
+        >
+          <ResponsiveSelect
+            value={selectedKindId !== null ? String(selectedKindId) : ""}
+            onValueChange={(val) => {
+              setSelectedKindId(Number(val))
+              setSelectedLabId("all")
+            }}
+            items={roomKinds.map((kind) => ({
+              value: String(kind.kindId),
+              label: kind.kindName,
+            }))}
+            placeholder={t("rooms.kindLabel")}
+            ariaLabel={t("rooms.kindLabel")}
+            className="h-8 w-auto min-w-36 rounded-xl border-0 bg-muted/65 text-xs shadow-none"
+          />
+
+          {roomLabs.length > 0 && (
+            <ResponsiveSelect
+              value={selectedLabId}
+              onValueChange={setSelectedLabId}
+              items={[
+                { value: "all", label: t("rooms.allLabs") },
+                ...roomLabs.map((lab) => ({
+                  value: String(lab.labId),
+                  label: lab.labName,
+                })),
+              ]}
+              placeholder={t("rooms.labLabel")}
+              ariaLabel={t("rooms.labLabel")}
+              className="h-8 w-auto min-w-32 rounded-xl border-0 bg-muted/65 text-xs shadow-none"
+            />
+          )}
+
+          <div className="inline-flex h-8 items-center gap-0.5 rounded-xl bg-muted/75 p-0.5">
+            <button
+              type="button"
+              onClick={() => setDayOffset(0)}
+              className={`h-7 rounded-lg px-2.5 text-xs font-medium transition-all ${
+                dayOffset === 0
+                  ? "bg-card text-primary shadow-xs dark:bg-primary/16"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {t("seats.today")}
+            </button>
+            <button
+              type="button"
+              onClick={() => setDayOffset(1)}
+              className={`h-7 rounded-lg px-2.5 text-xs font-medium transition-all ${
+                dayOffset === 1
+                  ? "bg-card text-primary shadow-xs dark:bg-primary/16"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {t("seats.tomorrow")}
+            </button>
+          </div>
+
+          <div className="flex items-center gap-1">
+            <ResponsiveSelect
+              value={startTime}
+              onValueChange={(opt) => {
+                setStartTime(opt)
+                if (opt >= endTime) {
+                  setEndTime(addMinutesToHHmm(opt, 120, "22:00"))
+                }
+              }}
+              items={startOptions.map((opt) => ({ value: opt, label: opt }))}
+              ariaLabel={t("seats.startTime")}
+              className="h-8 w-[5.25rem] rounded-xl border-0 bg-muted/65 font-mono text-xs shadow-none"
+            />
+            <span className="text-xs text-muted-foreground">–</span>
+            <ResponsiveSelect
+              value={endTime}
+              onValueChange={setEndTime}
+              items={endOptions.map((opt) => ({ value: opt, label: opt }))}
+              ariaLabel={t("seats.endTime")}
+              className="h-8 w-[5.25rem] rounded-xl border-0 bg-muted/65 font-mono text-xs shadow-none"
+            />
+          </div>
         </div>
-        <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
-      </button>
+      )}
 
       {loading ? (
         <Skeleton className="h-48 w-full rounded-2xl" />
@@ -392,137 +613,12 @@ export const LibraryRoomsPage: SlotComponent<LibraryRoomsPageProps> = (props) =>
             <EmptyTitle>{t("rooms.noRooms")}</EmptyTitle>
           </EmptyHeader>
         </Empty>
+      ) : isMobile ? (
+        <GroupedList inset="edge">{sortedRoomEntries.map(renderRoomItem)}</GroupedList>
       ) : (
-        <GroupedList inset="edge">
-          {sortedRoomEntries.map(({ room, avail, occupied, freeSlots }) => {
-            const maxMins = room.resvRule?.maxResvTime ?? 240
-
-            return (
-              <div key={room.devId} className="flex flex-col gap-3 px-4 py-3.5">
-                <div className="flex items-center justify-between gap-3">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-sm font-semibold text-foreground">{room.devName}</span>
-                      <Badge variant="secondary" className="h-4.5 px-1.5 text-[10px]">
-                        {t("rooms.capacity", { min: room.minUser, max: room.maxUser })}
-                      </Badge>
-                    </div>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                      {room.labName} ·{" "}
-                      {t("rooms.openHours", { start: room.openStart, end: room.openEnd })}
-                    </p>
-                  </div>
-                  <Button
-                    size="sm"
-                    variant={avail.available ? "default" : "outline"}
-                    disabled={!avail.available}
-                    onClick={() =>
-                      setBookingTarget({ room, begin: startTime, end: endTime })
-                    }
-                  >
-                    {reasonLabel(avail)}
-                  </Button>
-                </div>
-
-                {/* Decoupled 08:00-22:00 timeline: flat room-state track + hollow selection caliper */}
-                <div className="flex flex-col gap-1.5">
-                  <div className="relative flex h-4 items-center">
-                    <div className="relative h-2.5 w-full overflow-hidden rounded-full bg-muted">
-                      {/* Past time (single flat muted layer) */}
-                      {pastPct > 0 && (
-                        <div
-                          className="absolute inset-y-0 left-0 bg-foreground/15 dark:bg-foreground/12"
-                          style={{ width: `${pastPct}%` }}
-                        />
-                      )}
-                      {/* Occupied slots (single flat coral tone, no translucent stacking) */}
-                      {occupied.map((seg) => {
-                        const left = toTimelinePct(seg.startMin)
-                        const right = toTimelinePct(seg.endMin)
-                        return (
-                          <div
-                            key={`${seg.startMin}-${seg.endMin}`}
-                            title={`${seg.startLabel}–${seg.endLabel}`}
-                            className="absolute inset-y-0 bg-rose-500/70 dark:bg-rose-500/60"
-                            style={{ left: `${left}%`, width: `${Math.max(1, right - left)}%` }}
-                          />
-                        )
-                      })}
-                    </div>
-                    {/* Hollow caliper frame wrapping the track to mark selected query window */}
-                    {selEndPct > selStartPct && (
-                      <div
-                        className={`pointer-events-none absolute inset-y-0 rounded-[5px] border-2 bg-transparent ${
-                          avail.available
-                            ? "border-foreground"
-                            : "border-rose-600 dark:border-rose-400"
-                        }`}
-                        style={{
-                          left: `${selStartPct}%`,
-                          width: `${Math.max(2, selEndPct - selStartPct)}%`,
-                        }}
-                      />
-                    )}
-                  </div>
-                  {/* Evenly spaced proportional ticks (08:00, 11:30, 15:00, 18:30, 22:00) */}
-                  <div className="relative h-3.5 font-mono text-[10px] text-muted-foreground">
-                    {TIMELINE_TICK_MINS.map((tickMin) => {
-                      const pct = toTimelinePct(tickMin)
-                      const align =
-                        tickMin === TIMELINE_START_MIN
-                          ? "left-0"
-                          : tickMin === TIMELINE_END_MIN
-                            ? "right-0"
-                            : "-translate-x-1/2"
-                      return (
-                        <span
-                          key={tickMin}
-                          className={`absolute top-0 ${align}`}
-                          style={
-                            tickMin === TIMELINE_START_MIN || tickMin === TIMELINE_END_MIN
-                              ? undefined
-                              : { left: `${pct}%` }
-                          }
-                        >
-                          {minutesToHHmm(tickMin)}
-                        </span>
-                      )
-                    })}
-                  </div>
-                </div>
-
-                {/* Direct-pick free slot pills */}
-                {freeSlots.length > 0 ? (
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-[11px] text-muted-foreground">
-                      {t("rooms.freeSlotsLabel")}:
-                    </span>
-                    {freeSlots.map((slot) => {
-                      const slotDur = Math.min(slot.endMin - slot.startMin, Math.min(120, maxMins))
-                      const quickEnd = minutesToHHmm(slot.startMin + slotDur)
-                      return (
-                        <button
-                          key={`${slot.startMin}-${slot.endMin}`}
-                          type="button"
-                          onClick={() => {
-                            setStartTime(slot.startLabel)
-                            setEndTime(quickEnd)
-                            setBookingTarget({ room, begin: slot.startLabel, end: quickEnd })
-                          }}
-                          className="rounded-lg bg-emerald-500/12 px-2 py-0.5 font-mono text-[11px] font-medium text-emerald-700 transition-colors hover:bg-emerald-500/20 dark:text-emerald-300"
-                        >
-                          {slot.startLabel}–{slot.endLabel}
-                        </button>
-                      )
-                    })}
-                  </div>
-                ) : (
-                  <p className="text-[11px] text-muted-foreground">{t("rooms.noFreeSlots")}</p>
-                )}
-              </div>
-            )
-          })}
-        </GroupedList>
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+          {sortedRoomEntries.map(renderRoomItem)}
+        </div>
       )}
 
       {/* Unified Study Room Filter + Time Modal (single-level, no nested drawer) */}

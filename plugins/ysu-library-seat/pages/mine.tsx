@@ -193,8 +193,9 @@ export const LibraryMinePage: SlotComponent<LibraryMinePageProps> = (props) => {
   const historyList = reservations.filter((r) => !isActiveReservation(r))
 
   return (
-    <div className="flex flex-col gap-5">
-      <SettingsSection title={t("mine.activeSection")}>
+    <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12 lg:gap-6">
+      <div className="flex flex-col gap-5 lg:col-span-7">
+        <SettingsSection title={t("mine.activeSection")}>
         {activeList.length === 0 ? (
           <p className="px-1 text-xs text-muted-foreground">{t("overview.noActive")}</p>
         ) : (
@@ -315,7 +316,9 @@ export const LibraryMinePage: SlotComponent<LibraryMinePageProps> = (props) => {
           </GroupedList>
         )}
       </SettingsSection>
+      </div>
 
+      <div className="lg:col-span-5">
       <SettingsSection title={t("mine.creditSection")}>
         {creditOverview && creditOverview.punishInfo.length > 0 && (
           <div className="flex items-center gap-2 rounded-xl bg-amber-500/12 px-3.5 py-2.5 text-xs text-amber-700 dark:text-amber-300">
@@ -352,6 +355,7 @@ export const LibraryMinePage: SlotComponent<LibraryMinePageProps> = (props) => {
           </GroupedList>
         )}
       </SettingsSection>
+      </div>
 
       {/* Expand duration Modal */}
       <ResponsiveModal

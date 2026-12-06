@@ -27,6 +27,7 @@ import {
   ResponsiveModalFooter,
   ResponsiveModalHeader,
   ResponsiveModalTitle,
+  ResponsiveSelect,
   Skeleton,
   Spinner,
   Switch,
@@ -358,10 +359,158 @@ export const LibrarySeatsPage: SlotComponent<LibrarySeatsPageProps> = (props) =>
         )
       : null
 
+  const desktopToolbar = (
+    <div
+      data-library-desktop-toolbar=""
+      className="flex flex-wrap items-center gap-2 rounded-2xl bg-card/85 p-2 shadow-xs backdrop-blur-md"
+    >
+      <ResponsiveSelect
+        value={selectedFloorId !== null ? String(selectedFloorId) : ""}
+        onValueChange={(val) => {
+          const nextFloorId = Number(val)
+          const nextFloor = floors.find((f) => f.id === nextFloorId)
+          if (!nextFloor) return
+          setSelectedFloorId(nextFloor.id)
+          const nextRoomId = nextFloor.children[0]?.id ?? null
+          setSelectedRoomId(nextRoomId)
+          actions.setPreferredArea(nextFloor.id, nextRoomId)
+        }}
+        items={floors.map((floor) => ({
+          value: String(floor.id),
+          label: `${floor.name} (${floor.remainCount})`,
+        }))}
+        placeholder={t("seats.floorLabel")}
+        ariaLabel={t("seats.floorLabel")}
+        className="h-8 w-auto min-w-28 rounded-xl border-0 bg-muted/65 text-xs shadow-none"
+      />
+
+      {activeFloor && (
+        <ResponsiveSelect
+          value={selectedRoomId !== null ? String(selectedRoomId) : ""}
+          onValueChange={(val) => {
+            const nextRoomId = Number(val)
+            setSelectedRoomId(nextRoomId)
+            actions.setPreferredArea(activeFloor.id, nextRoomId)
+          }}
+          items={activeFloor.children.map((room) => ({
+            value: String(room.id),
+            label: `${room.name} (${room.remainCount}/${room.totalCount})`,
+          }))}
+          placeholder={t("seats.roomLabel")}
+          ariaLabel={t("seats.roomLabel")}
+          className="h-8 w-auto min-w-44 rounded-xl border-0 bg-muted/65 text-xs shadow-none"
+        />
+      )}
+
+      <div className="inline-flex h-8 items-center gap-0.5 rounded-xl bg-muted/75 p-0.5">
+        <button
+          type="button"
+          onClick={() => setDayOffset(0)}
+          className={`h-7 rounded-lg px-2.5 text-xs font-medium transition-all ${
+            dayOffset === 0
+              ? "bg-card text-primary shadow-xs dark:bg-primary/16"
+              : "text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          {t("seats.today")}
+        </button>
+        <button
+          type="button"
+          onClick={() => setDayOffset(1)}
+          className={`h-7 rounded-lg px-2.5 text-xs font-medium transition-all ${
+            dayOffset === 1
+              ? "bg-card text-primary shadow-xs dark:bg-primary/16"
+              : "text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          {t("seats.tomorrow")}
+        </button>
+      </div>
+
+      <div className="flex items-center gap-1">
+        <ResponsiveSelect
+          value={startTime}
+          onValueChange={(opt) => {
+            setStartTime(opt)
+            if (opt >= endTime) {
+              setEndTime(addMinutesToHHmm(opt, 60, "22:30"))
+            }
+          }}
+          items={startOptions.map((opt) => ({ value: opt, label: opt }))}
+          ariaLabel={t("seats.startTime")}
+          className="h-8 w-[5.25rem] rounded-xl border-0 bg-muted/65 font-mono text-xs shadow-none"
+        />
+        <span className="text-xs text-muted-foreground">–</span>
+        <ResponsiveSelect
+          value={endTime}
+          onValueChange={setEndTime}
+          items={endOptions.map((opt) => ({ value: opt, label: opt }))}
+          ariaLabel={t("seats.endTime")}
+          className="h-8 w-[5.25rem] rounded-xl border-0 bg-muted/65 font-mono text-xs shadow-none"
+        />
+      </div>
+
+      <button
+        type="button"
+        aria-pressed={onlyFree}
+        onClick={() => actions.setOnlyFree(!onlyFree)}
+        className={`inline-flex h-8 items-center gap-1.5 rounded-xl px-2.5 text-xs font-medium transition-colors ${
+          onlyFree
+            ? "bg-primary/12 text-primary dark:bg-primary/18"
+            : "bg-muted/60 text-muted-foreground hover:text-foreground"
+        }`}
+      >
+        <span className={`size-1.5 rounded-full ${onlyFree ? "bg-emerald-500" : "bg-muted-foreground/50"}`} />
+        {t("seats.onlyFree")}
+      </button>
+
+      <button
+        type="button"
+        aria-pressed={onlyPower}
+        onClick={() => actions.setOnlyPower(!onlyPower)}
+        className={`inline-flex h-8 items-center gap-1.5 rounded-xl px-2.5 text-xs font-medium transition-colors ${
+          onlyPower
+            ? "bg-primary/12 text-primary dark:bg-primary/18"
+            : "bg-muted/60 text-muted-foreground hover:text-foreground"
+        }`}
+      >
+        <PlugZap className="size-3.5" />
+        {t("seats.onlyPower")}
+      </button>
+
+      <div className="ml-auto inline-flex h-8 items-center gap-0.5 rounded-xl bg-muted/75 p-0.5">
+        <button
+          type="button"
+          onClick={() => actions.setSeatViewMode("map")}
+          className={`inline-flex h-7 items-center gap-1 rounded-lg px-2.5 text-xs font-medium transition-all ${
+            seatViewMode === "map"
+              ? "bg-card text-primary shadow-xs dark:bg-primary/16"
+              : "text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          <MapIcon className="size-3.5" />
+          {t("seats.viewMap")}
+        </button>
+        <button
+          type="button"
+          onClick={() => actions.setSeatViewMode("list")}
+          className={`inline-flex h-7 items-center gap-1 rounded-lg px-2.5 text-xs font-medium transition-all ${
+            seatViewMode === "list"
+              ? "bg-card text-primary shadow-xs dark:bg-primary/16"
+              : "text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          <LayoutGrid className="size-3.5" />
+          {t("seats.viewList")}
+        </button>
+      </div>
+    </div>
+  )
+
   return (
     <div className="flex flex-col gap-3">
       {pinnedMobileBar}
-      {!isMobile && floatingBar}
+      {!isMobile && desktopToolbar}
 
       {seatViewMode === "map" ? (
         <SeatMapCanvas
@@ -376,11 +525,18 @@ export const LibrarySeatsPage: SlotComponent<LibrarySeatsPageProps> = (props) =>
           labels={{
             powerTag: t("seats.powerTag"),
             bookNow: t("seats.bookNow"),
+            seatStates: {
+              free: t("seatState.free"),
+              partial: t("seatState.partial"),
+              occupied: t("seatState.occupied"),
+              unavailable: t("seatState.unavailable"),
+              viewOnly: t("seatState.viewOnly"),
+            },
           }}
         />
       ) : (
         <div className="flex flex-col gap-3 pt-13 animate-in fade-in-0 duration-150 md:pt-0">
-          <div className="relative">
+          <div className="relative md:max-w-xs">
             <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={seatQuery}
@@ -402,7 +558,7 @@ export const LibrarySeatsPage: SlotComponent<LibrarySeatsPageProps> = (props) =>
               </EmptyHeader>
             </Empty>
           ) : (
-            <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
+            <div className="grid grid-cols-4 gap-2 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10 xl:grid-cols-12">
               {filteredSeats.map(({ seat, visual, hasPower }) => {
                 const bookable = visual === "free"
                 return (
