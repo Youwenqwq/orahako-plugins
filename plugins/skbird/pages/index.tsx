@@ -15,11 +15,8 @@ import {
   EmptyTitle,
   Input,
   LoadingCards,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
+  ResponsiveSelect,
+  SwipeableTabsPanels,
   Tabs,
   TabsContent,
   TabsList,
@@ -61,6 +58,8 @@ const SEARCH_RANGES = [
   { value: "1y", labelKey: "skbird.range1y" },
   { value: "2y", labelKey: "skbird.range2y" },
 ] as const
+
+const FEED_TABS: readonly FeedTab[] = ["hot", "latest", "top", "reward"]
 
 export interface SkbirdIndexInject {
   readonly hooks: {
@@ -616,21 +615,14 @@ export const SkbirdIndexPage: SlotComponent<SkbirdIndexPageProps> = (props) => {
           }}
         >
           {wd || submittedWd ? (
-            <Select value={range} onValueChange={setRange}>
-              <SelectTrigger
-                className="h-10 w-24 shrink-0 rounded-xl sm:h-9 sm:w-28"
-                aria-label={t("skbird.rangeAll")}
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {SEARCH_RANGES.map((r) => (
-                  <SelectItem key={r.value} value={r.value}>
-                    {t(r.labelKey)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <ResponsiveSelect
+              value={range}
+              onValueChange={setRange}
+              items={SEARCH_RANGES.map((r) => ({ value: r.value, label: t(r.labelKey) }))}
+              title={t("skbird.rangeAll")}
+              ariaLabel={t("skbird.rangeAll")}
+              className="h-10 w-24 shrink-0 rounded-xl sm:h-9 sm:w-28"
+            />
           ) : null}
           <Input
             ref={searchInputRef}
@@ -701,9 +693,16 @@ export const SkbirdIndexPage: SlotComponent<SkbirdIndexPageProps> = (props) => {
       {submittedWd ? (
         <div className="flex flex-col gap-3">{feedBody}</div>
       ) : (
-        <TabsContent value={tab} className="flex flex-col gap-3">
-          {feedBody}
-        </TabsContent>
+        <SwipeableTabsPanels
+          values={FEED_TABS}
+          value={tab}
+          onValueChange={setTab}
+          className="min-w-0"
+        >
+          <TabsContent value={tab} className="flex flex-col gap-3">
+            {feedBody}
+          </TabsContent>
+        </SwipeableTabsPanels>
       )}
     </Tabs>
   )
