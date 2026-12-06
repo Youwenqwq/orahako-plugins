@@ -721,7 +721,11 @@ export function Win98Window({
         }}
       >
         <div
-          className={`min-h-0 min-w-0 flex-1 overflow-auto ${
+          className={`min-h-0 min-w-0 flex-1 ${
+            win.kind === "explorer" || win.kind === "control-panel"
+              ? "overflow-hidden"
+              : "overflow-auto"
+          } ${
             win.kind === "plugin-page" || win.kind === "settings-category" ? "p-3.5 sm:p-4" : ""
           }`}
         >

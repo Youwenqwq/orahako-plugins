@@ -247,7 +247,7 @@ export function ExplorerWindowContent({
                         event.preventDefault()
                         event.stopPropagation()
                         setSelectedKey(app.key)
-                        setItemMenu({ app, x: event.clientX, y: event.clientY })
+                        openItemContextMenu(app, event.clientX, event.clientY)
                       }}
                     >
                       <td className="flex items-center gap-1.5 px-2 py-1">
