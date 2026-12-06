@@ -33,6 +33,9 @@ pnpm run build:plugin <name>   # 仅打包单个插件（如 skbird、ysu-librar
    - 总览挂件默认只做状态速览与轻跳转；React Hooks 均须写在 early `return` 之前。
 5. **触感克制**：
    - 仅在抽屉开合、列表触顶/触底、开关切换、长按/拖拽起手、关键确认/拒绝时触发 `useHaptics()`；普通切页与进详情默认不震。
+6. **能力缺口优先扩本体（勿越界绕过）**：
+   - 插件自身的 Web/DOM 逻辑（挂在 `ctx.effect` 清理）、Web/Android 端能力降级以及插件间 `provides`/`Slot` 扩展均可自主实现。
+   - 若发现需求必须探测宿主私有全局变量/存储、修改宿主自有 DOM 或绕过 `nativeCapabilities` 声明才能实现，禁止编写这类越界 workaround；请先在主仓提 [能力扩展 Issue](https://github.com/Youwenqwq/orahako/issues/new?template=plugin-capability-request.yml)（或同步拓展主仓公开 SDK）后再配合 `minAppVersion` 接入。
 
 ## 提交与发布红线
 
