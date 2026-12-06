@@ -3,23 +3,12 @@ import {
   useEffect,
   useRef,
   useState,
-  type ComponentType,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react"
 import { RefreshCw } from "lucide-react"
-import * as UiPrimitives from "@orahako/ui-primitives"
+import { DialogScopeProvider } from "@orahako/ui-primitives"
 import { Win98CaptionGlyph, Win98Icon } from "./win98-icons"
-
-type ScopedDialogProvider = ComponentType<{
-  readonly container?: HTMLElement | null
-  readonly scopedModal?: boolean
-  readonly children: ReactNode
-}>
-
-const DialogScopeProvider = (
-  UiPrimitives as unknown as { readonly DialogScopeProvider?: ScopedDialogProvider }
-).DialogScopeProvider
 import {
   MIN_WINDOW_HEIGHT,
   MIN_WINDOW_WIDTH,
@@ -704,13 +693,9 @@ export function Win98Window({
               className="w98-toolbar-actions flex items-center gap-1"
               onPointerDown={(event) => event.stopPropagation()}
             >
-              {DialogScopeProvider ? (
-                <DialogScopeProvider container={hostEl} scopedModal>
-                  {headerActionsSlot}
-                </DialogScopeProvider>
-              ) : (
-                headerActionsSlot
-              )}
+              <DialogScopeProvider container={hostEl} scopedModal>
+                {headerActionsSlot}
+              </DialogScopeProvider>
             </div>
           )}
         </div>
@@ -734,8 +719,7 @@ export function Win98Window({
             win.kind === "plugin-page" || win.kind === "settings-category" ? "p-3.5 sm:p-4" : ""
           }`}
         >
-          {DialogScopeProvider &&
-          (win.kind === "plugin-page" || win.kind === "settings-category") ? (
+          {win.kind === "plugin-page" || win.kind === "settings-category" ? (
             <DialogScopeProvider container={hostEl} scopedModal>
               {children}
             </DialogScopeProvider>

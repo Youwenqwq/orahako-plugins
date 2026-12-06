@@ -72,7 +72,7 @@ export const win98Dictionary = defineDictionary({
       },
       aboutDialog: {
         versionLine: "Orahako Desktop Shell 98",
-        desc: "专为酸橙盒 Web 桌面端打造的经典多窗口桌面环境，支持自由拖拽、缩放、平铺与所有官方及社区插件。",
+        desc: "专为酸橙盒 Web 桌面端打造的经典多窗口桌面环境，支持自由拖拽、缩放、平铺与各类社区插件。",
         pluginsLoaded: "已加载页面：{pages} 个 · 导航入口：{nav} 个",
         switchDefault: "切换回默认界面",
         ok: "确定",
@@ -150,7 +150,7 @@ export const win98Dictionary = defineDictionary({
       },
       aboutDialog: {
         versionLine: "Orahako Desktop Shell 98",
-        desc: "A classic multi-window desktop environment for Orahako Web, supporting drag, resize, tiling, and all official & community plugins.",
+        desc: "A classic multi-window desktop environment for Orahako Web, supporting drag, resize, tiling, and community plugins.",
         pluginsLoaded: "Registered pages: {pages} · Navigation entries: {nav}",
         switchDefault: "Switch to Default Shell",
         ok: "OK",

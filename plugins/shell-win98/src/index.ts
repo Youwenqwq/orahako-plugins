@@ -237,6 +237,7 @@ export const win98ShellPlugin = definePlugin({
       {
         id: WIN98_SHELL_ID,
         name: "Windows 98 桌面",
+        forcedColorMode: "light",
         dictionary: win98Dictionary,
         children: win98ShellChildren,
         declareChildren: false,

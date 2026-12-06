@@ -64,6 +64,7 @@ export const win98ShellChildren = {
   "shell.banner": { kind: "list" },
   "shell.activity": { kind: "list" },
   "shell.header.actions": { kind: "list" },
+  "shell.header.below": { kind: "list" },
   "shell.sidebar.footer": { kind: "list" },
   "shell.overlay": { kind: "list" },
   "settings.category.panel": { kind: "keyed" },
@@ -202,34 +203,14 @@ export const Win98Shell: SlotComponent<Win98ShellProps> = (props) => {
   const lastSyncedHrefRef = useRef<string | null>(null)
 
   // Apply root attribute so portals & body inherit Win98 styling cleanly,
-  // temporarily suppress html.dark so modern dark:* utilities cannot bleed into
-  // the classic light Win98 palette, and restore cleanly on unmount.
+  // and clean up on unmount. Light palette enforcement is handled by the host
+  // via `forcedColorMode: "light"` on `registerShell`.
   useEffect(() => {
     if (typeof document === "undefined") return
     const root = document.documentElement
     root.dataset.orahakoShell = "win98"
 
-    let restoreDark = root.classList.contains("dark")
-    if (restoreDark) {
-      root.classList.remove("dark")
-    }
-
-    const observer =
-      typeof MutationObserver !== "undefined"
-        ? new MutationObserver(() => {
-            if (root.classList.contains("dark")) {
-              restoreDark = true
-              root.classList.remove("dark")
-            }
-          })
-        : null
-    observer?.observe(root, { attributes: true, attributeFilter: ["class"] })
-
     return () => {
-      observer?.disconnect()
-      if (restoreDark) {
-        root.classList.add("dark")
-      }
       if (root.dataset.orahakoShell === "win98") {
         delete root.dataset.orahakoShell
       }
@@ -665,6 +646,7 @@ export const Win98Shell: SlotComponent<Win98ShellProps> = (props) => {
   const bannerNode = renderSlot("shell.banner")
   const activityNode = renderSlot("shell.activity")
   const headerActionsNode = renderSlot("shell.header.actions")
+  const headerBelowNode = renderSlot("shell.header.below")
   const overlayNode = renderSlot("shell.overlay")
 
   const renderWindowBody = (win: DesktopWindow): ReactNode => {
@@ -776,6 +758,11 @@ export const Win98Shell: SlotComponent<Win98ShellProps> = (props) => {
       onContextMenu={handleDesktopContextMenu}
     >
       <style data-win98-shell-styles="">{win98Css}</style>
+
+      {/* Top anchor for full-width header-below panels (e.g. network activity details) */}
+      {headerBelowNode && (
+        <div className="pointer-events-none relative z-[46] h-0">{headerBelowNode}</div>
+      )}
 
       {/* Optional top banner slot — hidden completely via CSS when no banner content is rendered */}
       {bannerNode && (
