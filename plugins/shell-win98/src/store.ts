@@ -4,10 +4,22 @@ export type Win98WallpaperId = "teal" | "clouds" | "grid" | "ocean" | "forest"
 
 export type Win98SchemeId = "standard" | "rainy" | "rose" | "spruce" | "plum"
 
+export interface DesktopGridCell {
+  readonly col: number
+  readonly row: number
+}
+
 export interface Win98StoreState {
   readonly wallpaper: Win98WallpaperId
   readonly scheme: Win98SchemeId
   readonly explorerView: "icons" | "list"
+  readonly pinnedShortcutIds: readonly string[]
+  readonly hiddenShortcutIds: readonly string[]
+  readonly iconPositions: Readonly<Record<string, DesktopGridCell>>
+}
+
+function uniqueIds(ids: readonly string[]): string[] {
+  return Array.from(new Set(ids))
 }
 
 export const win98Store = defineStore({
@@ -15,6 +27,9 @@ export const win98Store = defineStore({
     wallpaper: "teal",
     scheme: "standard",
     explorerView: "icons",
+    pinnedShortcutIds: [],
+    hiddenShortcutIds: [],
+    iconPositions: {},
   }),
   persist: {
     key: "desktop",
@@ -30,6 +45,42 @@ export const win98Store = defineStore({
     },
     setExplorerView(ctx, explorerView: "icons" | "list") {
       ctx.set((prev) => ({ ...prev, explorerView }))
+    },
+    setIconPositions(ctx, iconPositions: Readonly<Record<string, DesktopGridCell>>) {
+      ctx.set((prev) => ({ ...prev, iconPositions }))
+    },
+    addDesktopShortcut(ctx, shortcutId: string) {
+      ctx.set((prev) => ({
+        ...prev,
+        hiddenShortcutIds: (prev.hiddenShortcutIds ?? []).filter((id) => id !== shortcutId),
+        pinnedShortcutIds: uniqueIds([...(prev.pinnedShortcutIds ?? []), shortcutId]),
+      }))
+    },
+    removeDesktopShortcuts(ctx, shortcutIds: readonly string[]) {
+      if (shortcutIds.length === 0) return
+      const removeSet = new Set(shortcutIds)
+      ctx.set((prev) => {
+        const nextPositions: Record<string, DesktopGridCell> = {}
+        for (const [id, cell] of Object.entries(prev.iconPositions ?? {})) {
+          if (!removeSet.has(id)) {
+            nextPositions[id] = cell
+          }
+        }
+        return {
+          ...prev,
+          pinnedShortcutIds: (prev.pinnedShortcutIds ?? []).filter((id) => !removeSet.has(id)),
+          hiddenShortcutIds: uniqueIds([...(prev.hiddenShortcutIds ?? []), ...shortcutIds]),
+          iconPositions: nextPositions,
+        }
+      })
+    },
+    resetDesktopIcons(ctx) {
+      ctx.set((prev) => ({
+        ...prev,
+        pinnedShortcutIds: [],
+        hiddenShortcutIds: [],
+        iconPositions: {},
+      }))
     },
   },
 })

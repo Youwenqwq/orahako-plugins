@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react"
+import { useRef, useState, type ReactNode } from "react"
 import type { Win98SchemeId, Win98WallpaperId } from "./store"
 import { Win98Icon, type Win98IconKind } from "./win98-icons"
 import { WIN98_SCHEMES, WIN98_WALLPAPERS } from "./win98-styles"
@@ -16,14 +16,19 @@ export interface DesktopAppEntry {
 
 export interface ExplorerWindowContentProps {
   readonly apps: readonly DesktopAppEntry[]
+  readonly desktopAppKeys: ReadonlySet<string>
   readonly viewMode: "icons" | "list"
   readonly onViewModeChange: (mode: "icons" | "list") => void
   readonly onOpenApp: (app: DesktopAppEntry) => void
+  readonly onToggleDesktopShortcut: (app: DesktopAppEntry) => void
   readonly labels: {
     readonly address: string
     readonly allApps: string
     readonly viewIcons: string
     readonly viewList: string
+    readonly open: string
+    readonly sendToDesktop: string
+    readonly removeFromDesktop: string
     readonly objectsCount: (count: number) => string
     readonly emptyDesktop: string
   }
@@ -31,13 +36,29 @@ export interface ExplorerWindowContentProps {
 
 export function ExplorerWindowContent({
   apps,
+  desktopAppKeys,
   viewMode,
   onViewModeChange,
   onOpenApp,
+  onToggleDesktopShortcut,
   labels,
 }: ExplorerWindowContentProps): ReactNode {
+  const containerRef = useRef<HTMLDivElement | null>(null)
   const [selectedGroup, setSelectedGroup] = useState<string>("all")
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
+  const [itemMenu, setItemMenu] = useState<{
+    readonly app: DesktopAppEntry
+    readonly x: number
+    readonly y: number
+  } | null>(null)
+
+  const openItemContextMenu = (app: DesktopAppEntry, clientX: number, clientY: number) => {
+    const rect = containerRef.current?.getBoundingClientRect()
+    if (!rect) return
+    const x = Math.max(4, Math.min(clientX - rect.left, Math.max(4, rect.width - 180)))
+    const y = Math.max(4, Math.min(clientY - rect.top, Math.max(4, rect.height - 68)))
+    setItemMenu({ app, x, y })
+  }
 
   const groups: { readonly id: string; readonly label: string }[] = []
   const seen = new Set<string>()
@@ -50,6 +71,8 @@ export function ExplorerWindowContent({
 
   const visibleApps =
     selectedGroup === "all" ? apps : apps.filter((app) => app.group === selectedGroup)
+  const selectedApp = visibleApps.find((app) => app.key === selectedKey) ?? null
+  const selectedOnDesktop = selectedApp ? desktopAppKeys.has(selectedApp.key) : false
 
   const activeGroupLabel =
     selectedGroup === "all"
@@ -57,7 +80,11 @@ export function ExplorerWindowContent({
       : (groups.find((g) => g.id === selectedGroup)?.label ?? selectedGroup)
 
   return (
-    <div className="flex h-full flex-col bg-[#c0c0c0] text-[12px] text-black select-none">
+    <div
+      ref={containerRef}
+      className="relative flex h-full flex-col bg-[#c0c0c0] text-[12px] text-black select-none"
+      onClick={() => setItemMenu(null)}
+    >
       {/* Toolbar */}
       <div className="flex items-center gap-1.5 border-b border-[#808080] px-2 py-1.5">
         <span className="text-[11px] text-[#404040]">{labels.address}:</span>
@@ -67,9 +94,21 @@ export function ExplorerWindowContent({
             C:\Orahako\{selectedGroup === "all" ? "Apps" : activeGroupLabel}
           </span>
         </div>
+        {selectedApp && (
+          <button
+            type="button"
+            className="w98-btn h-[22px] shrink-0 px-2 text-[11px]"
+            onClick={(event) => {
+              event.stopPropagation()
+              onToggleDesktopShortcut(selectedApp)
+            }}
+          >
+            {selectedOnDesktop ? labels.removeFromDesktop : labels.sendToDesktop}
+          </button>
+        )}
         <button
           type="button"
-          className="w98-btn h-[22px] px-2 text-[11px]"
+          className="w98-btn h-[22px] shrink-0 px-2 text-[11px]"
           data-active={viewMode === "icons" ? "true" : "false"}
           onClick={() => onViewModeChange("icons")}
         >
@@ -77,7 +116,7 @@ export function ExplorerWindowContent({
         </button>
         <button
           type="button"
-          className="w98-btn h-[22px] px-2 text-[11px]"
+          className="w98-btn h-[22px] shrink-0 px-2 text-[11px]"
           data-active={viewMode === "list" ? "true" : "false"}
           onClick={() => onViewModeChange("list")}
         >
@@ -141,11 +180,18 @@ export function ExplorerWindowContent({
                     className="flex flex-col items-center gap-1.5 p-1.5 text-center"
                     onClick={(event) => {
                       event.stopPropagation()
+                      setItemMenu(null)
                       setSelectedKey(app.key)
                     }}
                     onDoubleClick={(event) => {
                       event.stopPropagation()
                       onOpenApp(app)
+                    }}
+                    onContextMenu={(event) => {
+                      event.preventDefault()
+                      event.stopPropagation()
+                      setSelectedKey(app.key)
+                      openItemContextMenu(app, event.clientX, event.clientY)
                     }}
                   >
                     <Win98Icon kind={app.icon} size={32} />
@@ -190,11 +236,18 @@ export function ExplorerWindowContent({
                       }
                       onClick={(event) => {
                         event.stopPropagation()
+                        setItemMenu(null)
                         setSelectedKey(app.key)
                       }}
                       onDoubleClick={(event) => {
                         event.stopPropagation()
                         onOpenApp(app)
+                      }}
+                      onContextMenu={(event) => {
+                        event.preventDefault()
+                        event.stopPropagation()
+                        setSelectedKey(app.key)
+                        setItemMenu({ app, x: event.clientX, y: event.clientY })
                       }}
                     >
                       <td className="flex items-center gap-1.5 px-2 py-1">
@@ -216,6 +269,39 @@ export function ExplorerWindowContent({
       <div className="border-t border-[#ffffff] px-2 py-1 text-[11px] text-[#404040]">
         {labels.objectsCount(visibleApps.length)}
       </div>
+
+      {itemMenu && (
+        <div
+          className="w98-window absolute z-[60] w-[176px] p-[3px] text-[12px] text-black select-none"
+          style={{ left: itemMenu.x, top: itemMenu.y }}
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={(event) => event.stopPropagation()}
+        >
+          <button
+            type="button"
+            className="w98-menu-item block w-full px-3 py-1 text-left font-bold"
+            onClick={() => {
+              onOpenApp(itemMenu.app)
+              setItemMenu(null)
+            }}
+          >
+            {labels.open}
+          </button>
+          <div className="my-1 border-t border-[#808080] border-b border-b-white" />
+          <button
+            type="button"
+            className="w98-menu-item block w-full px-3 py-1 text-left"
+            onClick={() => {
+              onToggleDesktopShortcut(itemMenu.app)
+              setItemMenu(null)
+            }}
+          >
+            {desktopAppKeys.has(itemMenu.app.key)
+              ? labels.removeFromDesktop
+              : labels.sendToDesktop}
+          </button>
+        </div>
+      )}
     </div>
   )
 }

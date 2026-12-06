@@ -30,6 +30,15 @@ import {
   type ControlPanelItem,
   type DesktopAppEntry,
 } from "./desktop-apps"
+import {
+  buildSequentialPositions,
+  cellToPixel,
+  DESKTOP_ICON_HEIGHT,
+  DESKTOP_ICON_WIDTH,
+  intersectMarquee,
+  moveSelectedIcons,
+  resolveDesktopLayout,
+} from "./desktop-layout"
 import type { Win98Dictionary } from "./dictionary"
 import type { Win98StoreInstance } from "./store"
 import { Win98Taskbar } from "./taskbar"
@@ -108,11 +117,23 @@ export type Win98ShellProps = DerivedComponentProps<
   Win98ShellInject
 >
 
-interface ContextMenuState {
-  readonly left: number
-  readonly top?: number
-  readonly bottom?: number
-}
+type ContextMenuState =
+  | {
+      readonly kind: "desktop"
+      readonly left: number
+      readonly top?: number
+      readonly bottom?: number
+    }
+  | {
+      readonly kind: "icon"
+      readonly shortcutId: string
+      readonly left: number
+      readonly top?: number
+      readonly bottom?: number
+    }
+
+const EMPTY_STRING_LIST: readonly string[] = []
+const EXPLORER_SHORTCUT_ID = "shortcut:explorer"
 
 interface MarqueeRect {
   readonly startX: number
@@ -192,15 +213,24 @@ export const Win98Shell: SlotComponent<Win98ShellProps> = (props) => {
   const wallpaper = useStore((s) => s.wallpaper)
   const scheme = useStore((s) => s.scheme)
   const explorerView = useStore((s) => s.explorerView)
+  const pinnedShortcutIds = useStore((s) => s.pinnedShortcutIds ?? EMPTY_STRING_LIST)
+  const hiddenShortcutIds = useStore((s) => s.hiddenShortcutIds ?? EMPTY_STRING_LIST)
+  const iconPositions = useStore((s) => s.iconPositions)
 
   const [viewport, setViewport] = useState<ViewportSize>(readViewport)
   const [windows, setWindows] = useState<DesktopWindow[]>([])
-  const [selectedIconId, setSelectedIconId] = useState<string | null>(null)
+  const [selectedIconIds, setSelectedIconIds] = useState<readonly string[]>([])
+  const [dragIcons, setDragIcons] = useState<{
+    readonly ids: readonly string[]
+    readonly dx: number
+    readonly dy: number
+  } | null>(null)
   const [startMenuOpen, setStartMenuOpen] = useState(false)
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null)
   const [marquee, setMarquee] = useState<MarqueeRect | null>(null)
 
   const lastSyncedHrefRef = useRef<string | null>(null)
+  const suppressIconClickRef = useRef(false)
 
   // Apply root attribute so portals & body inherit Win98 styling cleanly,
   // and clean up on unmount. Light palette enforcement is handled by the host
@@ -225,18 +255,36 @@ export const Win98Shell: SlotComponent<Win98ShellProps> = (props) => {
     return () => window.removeEventListener("resize", onResize)
   }, [])
 
-  // Close menus on Escape
+  // Close menus on Escape and support Delete key on selected desktop shortcuts
   useEffect(() => {
     if (typeof window === "undefined") return
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setStartMenuOpen(false)
         setContextMenu(null)
+        return
+      }
+      if ((event.key === "Delete" || event.key === "Backspace") && selectedIconIds.length > 0) {
+        const active = document.activeElement
+        if (
+          active instanceof HTMLInputElement ||
+          active instanceof HTMLTextAreaElement ||
+          (active instanceof HTMLElement &&
+            (active.isContentEditable || active.closest("[data-win98-window]")))
+        ) {
+          return
+        }
+        const removable = selectedIconIds.filter((id) => id !== EXPLORER_SHORTCUT_ID)
+        if (removable.length > 0) {
+          event.preventDefault()
+          actions.removeDesktopShortcuts(removable)
+          setSelectedIconIds([])
+        }
       }
     }
     window.addEventListener("keydown", onKeyDown)
     return () => window.removeEventListener("keydown", onKeyDown)
-  }, [])
+  }, [actions, selectedIconIds])
 
   const apps = useMemo(
     () => resolveDesktopApps(uiSnapshot, locale),
@@ -449,45 +497,82 @@ export const Win98Shell: SlotComponent<Win98ShellProps> = (props) => {
   )
 
   const desktopShortcuts = useMemo<readonly DesktopShortcutItem[]>(() => {
+    const hiddenSet = new Set(hiddenShortcutIds)
+    const pinnedSet = new Set(pinnedShortcutIds)
+
     const items: DesktopShortcutItem[] = [
       {
-        id: "shortcut:explorer",
+        id: EXPLORER_SHORTCUT_ID,
         title: t("shell.explorer"),
         icon: "computer",
         kind: "explorer",
       },
     ]
 
-    // Surface primary apps and top navigation shortcuts directly on the desktop
+    // Surface primary apps and top navigation shortcuts directly on the desktop,
+    // plus any app explicitly pinned from Explorer and minus user-hidden shortcuts.
     const primaryApps = apps.filter((app) => app.primary)
     const secondaryApps = apps.filter((app) => !app.primary)
-    const featured = [...primaryApps, ...secondaryApps].slice(0, 8)
-    for (const app of featured) {
+    const featuredIds = new Set(
+      [...primaryApps, ...secondaryApps].slice(0, 8).map((app) => `shortcut:${app.key}`)
+    )
+
+    for (const app of [...primaryApps, ...secondaryApps]) {
+      const id = `shortcut:${app.key}`
+      if (hiddenSet.has(id)) continue
+      if (featuredIds.has(id) || pinnedSet.has(id)) {
+        items.push({
+          id,
+          title: app.title,
+          icon: app.icon,
+          kind: "app",
+          app,
+        })
+      }
+    }
+
+    if (!hiddenSet.has("shortcut:control-panel")) {
       items.push({
-        id: `shortcut:${app.key}`,
-        title: app.title,
-        icon: app.icon,
-        kind: "app",
-        app,
+        id: "shortcut:control-panel",
+        title: t("shell.controlPanel"),
+        icon: "settings",
+        kind: "control-panel",
       })
     }
 
-    items.push({
-      id: "shortcut:control-panel",
-      title: t("shell.controlPanel"),
-      icon: "settings",
-      kind: "control-panel",
-    })
-
-    items.push({
-      id: "shortcut:display",
-      title: t("shell.displayProps"),
-      icon: "display",
-      kind: "display",
-    })
+    if (!hiddenSet.has("shortcut:display")) {
+      items.push({
+        id: "shortcut:display",
+        title: t("shell.displayProps"),
+        icon: "display",
+        kind: "display",
+      })
+    }
 
     return items
-  }, [apps, t])
+  }, [apps, hiddenShortcutIds, pinnedShortcutIds, t])
+
+  const desktopShortcutIds = useMemo(
+    () => desktopShortcuts.map((shortcut) => shortcut.id),
+    [desktopShortcuts]
+  )
+
+  const desktopAppKeys = useMemo(() => {
+    const keys = new Set<string>()
+    for (const shortcut of desktopShortcuts) {
+      if (shortcut.kind === "app") {
+        keys.add(shortcut.app.key)
+      }
+    }
+    return keys
+  }, [desktopShortcuts])
+
+  const iconLayout = useMemo(
+    () => resolveDesktopLayout(desktopShortcutIds, iconPositions, viewport),
+    [desktopShortcutIds, iconPositions, viewport]
+  )
+
+  const selectedIconSet = useMemo(() => new Set(selectedIconIds), [selectedIconIds])
 
   const controlPanelItems = useMemo<readonly ControlPanelItem[]>(() => {
     const builtIn: ControlPanelItem[] = [
@@ -594,12 +679,16 @@ export const Win98Shell: SlotComponent<Win98ShellProps> = (props) => {
       return
     }
 
-    setSelectedIconId(null)
+    if (!event.ctrlKey && !event.metaKey) {
+      setSelectedIconIds([])
+    }
     setStartMenuOpen(false)
     setContextMenu(null)
 
     const startX = event.clientX
     const startY = event.clientY
+    const additive = event.ctrlKey || event.metaKey
+    const baseSelection = additive ? selectedIconIds : []
 
     const handleMove = (moveEvent: PointerEvent) => {
       if (Math.hypot(moveEvent.clientX - startX, moveEvent.clientY - startY) < 4) return
@@ -609,6 +698,16 @@ export const Win98Shell: SlotComponent<Win98ShellProps> = (props) => {
         currentX: moveEvent.clientX,
         currentY: moveEvent.clientY,
       })
+      const hits = intersectMarquee(
+        {
+          left: startX,
+          top: startY,
+          right: moveEvent.clientX,
+          bottom: moveEvent.clientY,
+        },
+        iconLayout
+      )
+      setSelectedIconIds(additive ? Array.from(new Set([...baseSelection, ...hits])) : hits)
     }
 
     const handleUp = () => {
@@ -616,30 +715,119 @@ export const Win98Shell: SlotComponent<Win98ShellProps> = (props) => {
       window.removeEventListener("pointermove", handleMove)
       window.removeEventListener("pointerup", handleUp)
       window.removeEventListener("pointercancel", handleUp)
+      window.removeEventListener("blur", handleUp)
     }
 
     window.addEventListener("pointermove", handleMove)
     window.addEventListener("pointerup", handleUp)
     window.addEventListener("pointercancel", handleUp)
+    window.addEventListener("blur", handleUp)
+  }
+
+  const handleIconPointerDown = (
+    event: ReactPointerEvent<HTMLButtonElement>,
+    shortcutId: string
+  ) => {
+    if (event.button !== 0) return
+    event.stopPropagation()
+    setStartMenuOpen(false)
+    setContextMenu(null)
+
+    if (event.ctrlKey || event.metaKey) {
+      return
+    }
+
+    const movingIds = selectedIconSet.has(shortcutId) ? selectedIconIds : [shortcutId]
+    if (!selectedIconSet.has(shortcutId)) {
+      setSelectedIconIds([shortcutId])
+    }
+
+    const startX = event.clientX
+    const startY = event.clientY
+    let dragging = false
+
+    const handleMove = (moveEvent: PointerEvent) => {
+      const dx = moveEvent.clientX - startX
+      const dy = moveEvent.clientY - startY
+      if (!dragging && Math.hypot(dx, dy) < 6) return
+      dragging = true
+      suppressIconClickRef.current = true
+      setDragIcons({ ids: movingIds, dx, dy })
+    }
+
+    const cleanup = () => {
+      window.removeEventListener("pointermove", handleMove)
+      window.removeEventListener("pointerup", handleUp)
+      window.removeEventListener("pointercancel", handleCancel)
+      window.removeEventListener("blur", handleCancel)
+    }
+
+    const handleUp = (upEvent: PointerEvent) => {
+      cleanup()
+      if (dragging) {
+        const dx = upEvent.clientX - startX
+        const dy = upEvent.clientY - startY
+        actions.setIconPositions(
+          moveSelectedIcons(
+            movingIds,
+            desktopShortcutIds,
+            iconLayout,
+            dx,
+            dy,
+            viewport,
+            iconPositions
+          )
+        )
+        setDragIcons(null)
+        window.setTimeout(() => {
+          suppressIconClickRef.current = false
+        }, 0)
+      }
+    }
+
+    const handleCancel = () => {
+      cleanup()
+      setDragIcons(null)
+      suppressIconClickRef.current = false
+    }
+
+    window.addEventListener("pointermove", handleMove)
+    window.addEventListener("pointerup", handleUp)
+    window.addEventListener("pointercancel", handleCancel)
+    window.addEventListener("blur", handleCancel)
   }
 
   const handleDesktopContextMenu = (event: ReactMouseEvent<HTMLDivElement>) => {
     if ((event.target as HTMLElement).closest("[data-win98-window]")) return
     event.preventDefault()
     setStartMenuOpen(false)
+
+    const iconEl = (event.target as HTMLElement).closest<HTMLElement>("[data-win98-icon]")
+    const iconId = iconEl?.dataset.win98Icon
+
     const menuW = 196
-    const menuH = 180
+    const menuH = iconId ? 84 : 270
     const left = Math.min(event.clientX, Math.max(4, viewport.width - menuW - 4))
     const onTaskbar = Boolean((event.target as HTMLElement).closest("[data-win98-taskbar]"))
+
+    let pos: { readonly left: number; readonly top?: number; readonly bottom?: number }
     if (onTaskbar) {
-      setContextMenu({ left, bottom: TASKBAR_HEIGHT })
+      pos = { left, bottom: TASKBAR_HEIGHT }
+    } else if (event.clientY + menuH > viewport.height - TASKBAR_HEIGHT) {
+      pos = { left, bottom: Math.max(TASKBAR_HEIGHT, viewport.height - event.clientY) }
+    } else {
+      pos = { left, top: Math.max(4, event.clientY) }
+    }
+
+    if (iconId) {
+      if (!selectedIconSet.has(iconId)) {
+        setSelectedIconIds([iconId])
+      }
+      setContextMenu({ kind: "icon", shortcutId: iconId, ...pos })
       return
     }
-    if (event.clientY + menuH > viewport.height - TASKBAR_HEIGHT) {
-      setContextMenu({ left, bottom: Math.max(TASKBAR_HEIGHT, viewport.height - event.clientY) })
-      return
-    }
-    setContextMenu({ left, top: Math.max(4, event.clientY) })
+
+    setContextMenu({ kind: "desktop", ...pos })
   }
 
   const win98Css = useMemo(() => buildWin98Styles(scheme), [scheme])
@@ -662,14 +850,27 @@ export const Win98Shell: SlotComponent<Win98ShellProps> = (props) => {
         return (
           <ExplorerWindowContent
             apps={apps}
+            desktopAppKeys={desktopAppKeys}
             viewMode={explorerView}
             onViewModeChange={actions.setExplorerView}
             onOpenApp={openAppWindow}
+            onToggleDesktopShortcut={(app) => {
+              const shortcutId = `shortcut:${app.key}`
+              if (desktopAppKeys.has(app.key)) {
+                actions.removeDesktopShortcuts([shortcutId])
+                setSelectedIconIds((prev) => prev.filter((id) => id !== shortcutId))
+              } else {
+                actions.addDesktopShortcut(shortcutId)
+              }
+            }}
             labels={{
               address: t("shell.address"),
               allApps: t("shell.allApps"),
               viewIcons: t("shell.viewIcons"),
               viewList: t("shell.viewList"),
+              open: t("shell.open"),
+              sendToDesktop: t("shell.sendToDesktop"),
+              removeFromDesktop: t("shell.removeFromDesktop"),
               objectsCount: (count) => t("shell.objectsCount", { count }),
               emptyDesktop: t("shell.emptyDesktop"),
             }}
@@ -790,24 +991,48 @@ export const Win98Shell: SlotComponent<Win98ShellProps> = (props) => {
         </div>
       ) : (
         <>
-          {/* Classic Vertical Column Desktop Icon Grid */}
-          <div
-            data-win98-desktop-icons="true"
-            className="grid h-full w-fit auto-cols-[84px] grid-flow-col grid-rows-[repeat(auto-fill,88px)] content-start gap-1.5 p-3"
-          >
+          {/* Free-Grid Draggable Desktop Icons */}
+          <div data-win98-desktop-icons="true" className="relative h-full w-full">
             {desktopShortcuts.map((shortcut) => {
-              const selected = selectedIconId === shortcut.id
+              const selected = selectedIconSet.has(shortcut.id)
+              const cell = iconLayout.get(shortcut.id) ?? { col: 0, row: 0 }
+              const pos = cellToPixel(cell)
+              const isDraggingThis = Boolean(dragIcons?.ids.includes(shortcut.id))
+              const dragX = isDraggingThis && dragIcons ? dragIcons.dx : 0
+              const dragY = isDraggingThis && dragIcons ? dragIcons.dy : 0
               return (
                 <button
                   key={shortcut.id}
                   type="button"
                   data-win98-icon={shortcut.id}
-                  className="flex h-[82px] w-[80px] flex-col items-center justify-start gap-1 p-1 text-center focus:outline-none"
+                  style={{
+                    left: pos.x,
+                    top: pos.y,
+                    width: DESKTOP_ICON_WIDTH,
+                    height: DESKTOP_ICON_HEIGHT,
+                    transform:
+                      isDraggingThis && (dragX !== 0 || dragY !== 0)
+                        ? `translate3d(${dragX}px, ${dragY}px, 0)`
+                        : undefined,
+                    zIndex: isDraggingThis ? 4 : 1,
+                    opacity: isDraggingThis ? 0.8 : 1,
+                  }}
+                  className="absolute flex flex-col items-center justify-start gap-1 p-1 text-center focus:outline-none"
+                  onPointerDown={(event) => handleIconPointerDown(event, shortcut.id)}
                   onClick={(event) => {
                     event.stopPropagation()
-                    setSelectedIconId(shortcut.id)
+                    if (suppressIconClickRef.current) return
                     setStartMenuOpen(false)
                     setContextMenu(null)
+                    if (event.ctrlKey || event.metaKey) {
+                      setSelectedIconIds((prev) =>
+                        prev.includes(shortcut.id)
+                          ? prev.filter((id) => id !== shortcut.id)
+                          : [...prev, shortcut.id]
+                      )
+                    } else {
+                      setSelectedIconIds([shortcut.id])
+                    }
                   }}
                   onDoubleClick={(event) => {
                     event.stopPropagation()
@@ -918,7 +1143,7 @@ export const Win98Shell: SlotComponent<Win98ShellProps> = (props) => {
             )
           })}
 
-          {/* Desktop Right-Click Context Menu */}
+          {/* Desktop / Icon Right-Click Context Menu */}
           {contextMenu && (
             <div
               data-win98-context-menu="true"
@@ -931,67 +1156,157 @@ export const Win98Shell: SlotComponent<Win98ShellProps> = (props) => {
               onPointerDown={(event) => event.stopPropagation()}
               onClick={(event) => event.stopPropagation()}
             >
-              <button
-                type="button"
-                className="w98-menu-item block w-full px-3 py-1 text-left"
-                onClick={() => {
-                  setWindows((prev) => cascadeWindows(prev, viewport))
-                  setContextMenu(null)
-                }}
-              >
-                {t("shell.cascade")}
-              </button>
-              <button
-                type="button"
-                className="w98-menu-item block w-full px-3 py-1 text-left"
-                onClick={() => {
-                  setWindows((prev) => tileWindows(prev, viewport, "horizontal"))
-                  setContextMenu(null)
-                }}
-              >
-                {t("shell.tileH")}
-              </button>
-              <button
-                type="button"
-                className="w98-menu-item block w-full px-3 py-1 text-left"
-                onClick={() => {
-                  setWindows((prev) => tileWindows(prev, viewport, "vertical"))
-                  setContextMenu(null)
-                }}
-              >
-                {t("shell.tileV")}
-              </button>
-              <button
-                type="button"
-                className="w98-menu-item block w-full px-3 py-1 text-left"
-                onClick={() => {
-                  setWindows((prev) => minimizeAllWindows(prev))
-                  setContextMenu(null)
-                }}
-              >
-                {t("shell.minimizeAll")}
-              </button>
-              <div className="my-1 border-t border-[#808080] border-b border-b-white" />
-              <button
-                type="button"
-                className="w98-menu-item block w-full px-3 py-1 text-left"
-                onClick={() => {
-                  openDisplayProps()
-                  setContextMenu(null)
-                }}
-              >
-                {t("shell.properties")}
-              </button>
-              <button
-                type="button"
-                className="w98-menu-item block w-full px-3 py-1 text-left"
-                onClick={() => {
-                  setContextMenu(null)
-                  selectShell(undefined)
-                }}
-              >
-                {t("shell.restoreDefault")}
-              </button>
+              {contextMenu.kind === "icon" ? (
+                (() => {
+                  const targetIds = selectedIconSet.has(contextMenu.shortcutId)
+                    ? selectedIconIds
+                    : [contextMenu.shortcutId]
+                  const removable = targetIds.filter((id) => id !== EXPLORER_SHORTCUT_ID)
+                  return (
+                    <>
+                      <button
+                        type="button"
+                        className="w98-menu-item block w-full px-3 py-1 text-left font-bold"
+                        onClick={() => {
+                          const target = desktopShortcuts.find(
+                            (item) => item.id === contextMenu.shortcutId
+                          )
+                          if (target) openShortcut(target)
+                          setContextMenu(null)
+                        }}
+                      >
+                        {t("shell.open")}
+                      </button>
+                      {removable.length > 0 && (
+                        <>
+                          <div className="my-1 border-t border-[#808080] border-b border-b-white" />
+                          <button
+                            type="button"
+                            className="w98-menu-item block w-full px-3 py-1 text-left"
+                            onClick={() => {
+                              actions.removeDesktopShortcuts(removable)
+                              setSelectedIconIds((prev) =>
+                                prev.filter((id) => !removable.includes(id))
+                              )
+                              setContextMenu(null)
+                            }}
+                          >
+                            {t("shell.removeShortcut")}
+                          </button>
+                        </>
+                      )}
+                    </>
+                  )
+                })()
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="w98-menu-item block w-full px-3 py-1 text-left"
+                    onClick={() => {
+                      actions.setIconPositions(
+                        buildSequentialPositions(desktopShortcutIds, viewport)
+                      )
+                      setContextMenu(null)
+                    }}
+                  >
+                    {t("shell.arrangeIcons")}
+                  </button>
+                  <button
+                    type="button"
+                    className="w98-menu-item block w-full px-3 py-1 text-left"
+                    onClick={() => {
+                      const sorted = [...desktopShortcuts].sort((a, b) => {
+                        if (a.id === EXPLORER_SHORTCUT_ID) return -1
+                        if (b.id === EXPLORER_SHORTCUT_ID) return 1
+                        return a.title.localeCompare(b.title)
+                      })
+                      actions.setIconPositions(
+                        buildSequentialPositions(
+                          sorted.map((item) => item.id),
+                          viewport
+                        )
+                      )
+                      setContextMenu(null)
+                    }}
+                  >
+                    {t("shell.sortByName")}
+                  </button>
+                  <button
+                    type="button"
+                    className="w98-menu-item block w-full px-3 py-1 text-left"
+                    onClick={() => {
+                      actions.resetDesktopIcons()
+                      setSelectedIconIds([])
+                      setContextMenu(null)
+                    }}
+                  >
+                    {t("shell.resetDesktop")}
+                  </button>
+                  <div className="my-1 border-t border-[#808080] border-b border-b-white" />
+                  <button
+                    type="button"
+                    className="w98-menu-item block w-full px-3 py-1 text-left"
+                    onClick={() => {
+                      setWindows((prev) => cascadeWindows(prev, viewport))
+                      setContextMenu(null)
+                    }}
+                  >
+                    {t("shell.cascade")}
+                  </button>
+                  <button
+                    type="button"
+                    className="w98-menu-item block w-full px-3 py-1 text-left"
+                    onClick={() => {
+                      setWindows((prev) => tileWindows(prev, viewport, "horizontal"))
+                      setContextMenu(null)
+                    }}
+                  >
+                    {t("shell.tileH")}
+                  </button>
+                  <button
+                    type="button"
+                    className="w98-menu-item block w-full px-3 py-1 text-left"
+                    onClick={() => {
+                      setWindows((prev) => tileWindows(prev, viewport, "vertical"))
+                      setContextMenu(null)
+                    }}
+                  >
+                    {t("shell.tileV")}
+                  </button>
+                  <button
+                    type="button"
+                    className="w98-menu-item block w-full px-3 py-1 text-left"
+                    onClick={() => {
+                      setWindows((prev) => minimizeAllWindows(prev))
+                      setContextMenu(null)
+                    }}
+                  >
+                    {t("shell.minimizeAll")}
+                  </button>
+                  <div className="my-1 border-t border-[#808080] border-b border-b-white" />
+                  <button
+                    type="button"
+                    className="w98-menu-item block w-full px-3 py-1 text-left"
+                    onClick={() => {
+                      openDisplayProps()
+                      setContextMenu(null)
+                    }}
+                  >
+                    {t("shell.properties")}
+                  </button>
+                  <button
+                    type="button"
+                    className="w98-menu-item block w-full px-3 py-1 text-left"
+                    onClick={() => {
+                      setContextMenu(null)
+                      selectShell(undefined)
+                    }}
+                  >
+                    {t("shell.restoreDefault")}
+                  </button>
+                </>
+              )}
             </div>
           )}
 
