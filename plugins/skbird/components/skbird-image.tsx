@@ -14,6 +14,7 @@ import {
   DrawerTitle,
   Skeleton,
   useBackLayer,
+  useDialogScope,
   useHaptics,
 } from "@orahako/ui-primitives"
 import type { SkbirdDictionary } from "../i18n"
@@ -244,6 +245,8 @@ export function SkbirdImageLightbox({
 
   const native = media.isNative
   const count = items.length
+  const dialogScope = useDialogScope()
+  const isScopedModal = Boolean(dialogScope?.scopedModal)
 
   const cancelLongPress = useCallback(() => {
     clearTimeout(longPressTimerRef.current)
@@ -480,13 +483,22 @@ export function SkbirdImageLightbox({
       applySlideTransform(clamped, false)
     }
     window.addEventListener("resize", onResize)
-    return () => window.removeEventListener("resize", onResize)
+    const vp = viewportRef.current
+    const observer =
+      vp && typeof ResizeObserver !== "undefined" ? new ResizeObserver(onResize) : null
+    if (vp && observer) observer.observe(vp)
+    return () => {
+      window.removeEventListener("resize", onResize)
+      observer?.disconnect()
+    }
   }, [applySlideTransform, applyTrackPosition, getContentSize, getViewportBox])
 
   // Lock background scroll + keyboard controls
   useEffect(() => {
-    const prevOverflow = document.body.style.overflow
-    document.body.style.overflow = "hidden"
+    const prevOverflow = !isScopedModal ? document.body.style.overflow : null
+    if (!isScopedModal) {
+      document.body.style.overflow = "hidden"
+    }
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         if (!saveSheetOpenRef.current) beginClose()
@@ -498,10 +510,12 @@ export function SkbirdImageLightbox({
     }
     window.addEventListener("keydown", onKey)
     return () => {
-      document.body.style.overflow = prevOverflow
+      if (prevOverflow !== null) {
+        document.body.style.overflow = prevOverflow
+      }
       window.removeEventListener("keydown", onKey)
     }
-  }, [beginClose, goToIndex])
+  }, [beginClose, goToIndex, isScopedModal])
 
   // Guard against Android WebView native pinch-zoom bleed-through and window blur ghost pointers
   useEffect(() => {
@@ -1008,7 +1022,9 @@ export function SkbirdImageLightbox({
 
   return (
     <>
-      {typeof document !== "undefined" ? createPortal(overlay, document.body) : overlay}
+      {!isScopedModal && typeof document !== "undefined"
+        ? createPortal(overlay, document.body)
+        : overlay}
       {native ? (
         <SaveSheet
           t={t}
