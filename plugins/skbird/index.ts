@@ -245,8 +245,8 @@ export default definePlugin({
     })
     ui.registerNavigation({
       id: "home",
-      title: "森空鸟",
-      titleKey: "skbird.nav",
+      title: "广场",
+      titleKey: "skbird.tabFeed",
       page: "index",
       icon: Bird,
       scope: "plugin",

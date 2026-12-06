@@ -227,7 +227,7 @@ export const SkbirdThreadPage: SlotComponent<SkbirdThreadPageProps> = (props) =>
   const hidden = cert && !display.title && !display.content
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-5">
       <Card className="py-4">
         <CardContent className="flex flex-col gap-3.5 px-4">
           <div className="flex items-center gap-2 text-xs text-muted-foreground">

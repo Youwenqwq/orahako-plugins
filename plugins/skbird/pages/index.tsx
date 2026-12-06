@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react"
-import { Bell, Bird, RefreshCw, Search, Settings, User, X } from "lucide-react"
+import { Bird, RefreshCw, Search, Settings, X } from "lucide-react"
 import type {
   DerivedComponentProps,
   ObservableSource,
@@ -92,7 +92,6 @@ export const SkbirdIndexPage: SlotComponent<SkbirdIndexPageProps> = (props) => {
     t,
     useStore,
     useHydrated,
-    useUnread,
     getClient,
     media,
     pageHref,
@@ -110,7 +109,6 @@ export const SkbirdIndexPage: SlotComponent<SkbirdIndexPageProps> = (props) => {
     [token, deviceId, alias]
   )
   const hasHydrated = useHydrated()
-  const unread = useUnread()
   const isMobile = useIsMobile()
 
   const [tab, setTab] = useState<FeedTab>("hot")
@@ -561,7 +559,7 @@ export const SkbirdIndexPage: SlotComponent<SkbirdIndexPageProps> = (props) => {
 
   return (
     <Tabs
-      className="gap-3"
+      className="mx-auto w-full max-w-4xl gap-3"
       value={submittedWd ? "" : tab}
       onValueChange={(v) => {
         setSubmittedWd("")
@@ -658,30 +656,8 @@ export const SkbirdIndexPage: SlotComponent<SkbirdIndexPageProps> = (props) => {
           </Button>
         </form>
 
-        {/* 桌面功能入口；移动端消息与我的位于底栏，设置位于顶栏；页面级刷新由宿主 pullRefresh 统一提供 */}
-        <div className="flex items-center gap-0.5 max-sm:hidden">
-          <Button
-            asChild
-            size="icon"
-            variant="ghost"
-            aria-label={t("skbird.messagesTitle")}
-            className="relative"
-          >
-            <a
-              href={pageHref("messages")}
-              onClick={(event) => handleLinkClick(event, "messages")}
-            >
-              <Bell className="size-4" />
-              {unread > 0 ? (
-                <span className="absolute top-1.5 right-1.5 size-2 rounded-full bg-destructive" />
-              ) : null}
-            </a>
-          </Button>
-          <Button asChild size="icon" variant="ghost" aria-label={t("skbird.meTitle")}>
-            <a href={pageHref("me")} onClick={(event) => handleLinkClick(event, "me")}>
-              <User className="size-4" />
-            </a>
-          </Button>
+        {/* 桌面设置入口；消息与个人主页由宿主顶栏插件 Tab 统一呈现，页面级刷新由宿主 pullRefresh 提供 */}
+        <div className="flex items-center max-sm:hidden">
           <Button asChild size="icon" variant="ghost" aria-label={t("skbird.settingsTitle")}>
             <a href={pageHref("settings")} onClick={(event) => handleLinkClick(event, "settings")}>
               <Settings className="size-4" />

@@ -125,7 +125,7 @@ export const SkbirdMePage: SlotComponent<SkbirdMePageProps> = (props) => {
       : null
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-5">
       <Card>
         <CardContent className="flex flex-col gap-3.5 p-4">
           <div className="flex items-center gap-3">

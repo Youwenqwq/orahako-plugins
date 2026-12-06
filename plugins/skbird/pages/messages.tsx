@@ -131,7 +131,7 @@ export const SkbirdMessagesPage: SlotComponent<SkbirdMessagesPageProps> = (props
   }
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-5">
       {unread ? (
         <Card>
           <CardContent className="grid grid-cols-3 divide-x divide-border/60 py-4 text-center">
