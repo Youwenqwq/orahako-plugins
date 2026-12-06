@@ -167,14 +167,14 @@ importers:
   .:
     dependencies:
       '@orahako/academic-sdk':
-        specifier: ^0.3.1
-        version: 0.3.1(react@19.3.1)
+        specifier: ^0.3.3
+        version: 0.3.3(react@19.3.1)
       '@orahako/sdk':
-        specifier: ^0.3.1
-        version: 0.3.1(react@19.3.1)
+        specifier: ^0.3.3
+        version: 0.3.3(react@19.3.1)
       '@orahako/ui-primitives':
-        specifier: ^0.3.1
-        version: 0.3.1(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sonner@2.0.8(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))
+        specifier: ^0.3.3
+        version: 0.3.3(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sonner@2.0.8(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))
       html5-qrcode:
         specifier: ^2.3.8
         version: 2.3.8
@@ -195,8 +195,8 @@ importers:
         version: 5.1.0(@types/react@19.3.3)(react@19.3.1)
     devDependencies:
       '@orahako/cli':
-        specifier: ^0.3.1
-        version: 0.3.1(react@19.3.1)
+        specifier: ^0.3.3
+        version: 0.3.3(react@19.3.1)
       '@types/leaflet':
         specifier: ^1.9.22
         version: 1.9.22
@@ -431,23 +431,23 @@ packages:
       '@emnapi/core': ^1.7.1 || 2.0.0-beta.2
       '@emnapi/runtime': ^1.7.1 || 2.0.0-beta.2
 
-  '@orahako/academic-sdk@0.3.1':
-    resolution: {integrity: sha512-iPQ8y5Fxl4AWkLyi76Ny+xBELgjaIbqEzFRFYYZ3HXYmtFHHcfQ2Iry5IytQD0WKNRTQZpAm5IR6Znv+SGSO5A==}
+  '@orahako/academic-sdk@0.3.3':
+    resolution: {integrity: sha512-xF/q1s9DMm3reeU/2clX+xuun15SfeC6Hs2K1wpH2pajxRYDL49cSxKEZUfOszllLUkPVtgas/JcTjhnEn0M1A==}
     peerDependencies:
       react: ^19.2.0
 
-  '@orahako/cli@0.3.1':
-    resolution: {integrity: sha512-EmX8lqmWqIDoh/fG6pw17C5TQihoTnyXR2izfFPC7Q9UbKE9n7u8bAGTXoIilYNK+9iUNaPNCYKi1IaVqTF6rg==}
+  '@orahako/cli@0.3.3':
+    resolution: {integrity: sha512-flYGIXwN/dZ4T+DVkD+bfonBNkVqW3EpOgS3Xfnqax6lebQW85EtNyoEFTRk3qa7yquMcyuVETD9zGMOVKwIUA==}
     engines: {node: '>=20'}
     hasBin: true
 
-  '@orahako/sdk@0.3.1':
-    resolution: {integrity: sha512-d4BX/3hstd4Zn/z6e2Cskvt/5EC+86Ccg1djCdjX5exvsZQuYT/yDtLqQwpXu/1F4AGy2Puyerax7YoOqPi1ZA==}
+  '@orahako/sdk@0.3.3':
+    resolution: {integrity: sha512-u+mjjQ7lWowOehAZR+CT5gUUs8fYp/KLIiU4S9bptsfdqKzRZlk8r0uft9eCeQxbHhCrzACmz0iy6t9hbQnIlQ==}
     peerDependencies:
       react: ^19.2.0
 
-  '@orahako/ui-primitives@0.3.1':
-    resolution: {integrity: sha512-GfyuayGzwrd0DYZmiReLXvH/nWGIfHnBmzCaWb6ylKeZmixAToon6Z/61j9qEGZ/2RJLwPQCpiLhx2K1X2mNdg==}
+  '@orahako/ui-primitives@0.3.3':
+    resolution: {integrity: sha512-ak6pIDiTyGJkqDBwSQXafEPf2CncHhkscO+dNgjmXUW50Zo0U+EvpYG0B5NZRgBoh/Rw1Rg+QJXgOr+RNkS2Qw==}
     peerDependencies:
       react: ^19.0.0
       react-dom: ^19.0.0
@@ -2141,14 +2141,14 @@ snapshots:
       '@tybys/wasm-util': 0.10.4
     optional: true
 
-  '@orahako/academic-sdk@0.3.1(react@19.3.1)':
+  '@orahako/academic-sdk@0.3.3(react@19.3.1)':
     dependencies:
-      '@orahako/sdk': 0.3.1(react@19.3.1)
+      '@orahako/sdk': 0.3.3(react@19.3.1)
       react: 19.3.1
 
-  '@orahako/cli@0.3.1(react@19.3.1)':
+  '@orahako/cli@0.3.3(react@19.3.1)':
     dependencies:
-      '@orahako/sdk': 0.3.1(react@19.3.1)
+      '@orahako/sdk': 0.3.3(react@19.3.1)
       '@tailwindcss/postcss': 4.3.5
       esbuild: 0.28.2
       fflate: 0.8.3
@@ -2158,13 +2158,13 @@ snapshots:
     transitivePeerDependencies:
       - react
 
-  '@orahako/sdk@0.3.1(react@19.3.1)':
+  '@orahako/sdk@0.3.3(react@19.3.1)':
     dependencies:
       '@capacitor/core': 9.1.0
       react: 19.3.1
       semver: 7.8.6
 
-  '@orahako/ui-primitives@0.3.1(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sonner@2.0.8(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))':
+  '@orahako/ui-primitives@0.3.3(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sonner@2.0.8(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))':
     dependencies:
       class-variance-authority: 0.7.1
       clsx: 2.1.1
