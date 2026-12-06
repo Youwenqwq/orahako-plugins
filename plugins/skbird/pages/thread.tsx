@@ -9,6 +9,8 @@ import type {
 import {
   Badge,
   Button,
+  Card,
+  CardContent,
   Empty,
   EmptyContent,
   EmptyHeader,
@@ -226,17 +228,18 @@ export const SkbirdThreadPage: SlotComponent<SkbirdThreadPageProps> = (props) =>
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-col gap-3.5 rounded-2xl bg-card p-4 text-card-foreground ring-1 ring-border/60">
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          {thread.avatarUrl ? (
-            <SkbirdImage
-              media={media}
-              t={t}
-              url={skbirdImageUrl(thread.avatarUrl, { w: 64, h: 64 })}
-              alt={thread.nickname}
-              className="size-7 shrink-0 rounded-full object-cover ring-1 ring-border/40"
-            />
-          ) : null}
+      <Card className="py-4">
+        <CardContent className="flex flex-col gap-3.5 px-4">
+          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+            {thread.avatarUrl ? (
+              <SkbirdImage
+                media={media}
+                t={t}
+                url={skbirdImageUrl(thread.avatarUrl, { w: 64, h: 64 })}
+                alt={thread.nickname}
+                className="size-7 shrink-0 rounded-full object-cover ring-1 ring-foreground/[0.06] dark:ring-foreground/10"
+              />
+            ) : null}
           <div className="flex min-w-0 items-center gap-1.5">
             <span className="truncate text-sm font-medium text-foreground">{thread.nickname}</span>
             {thread.userLevelTitle ? (
@@ -294,7 +297,7 @@ export const SkbirdThreadPage: SlotComponent<SkbirdThreadPageProps> = (props) =>
                 url={skbirdImageUrl(p, { w: 200, h: 200 })}
                 zoomUrl={skbirdImageUrl(p, "original")}
                 alt=""
-                className="size-24 rounded-xl object-cover ring-1 ring-border/40"
+                className="size-24 rounded-xl object-cover ring-1 ring-foreground/[0.06] dark:ring-foreground/10"
                 zoomable
                 onZoom={(previewSrc) =>
                   setGalleryState({
@@ -358,7 +361,8 @@ export const SkbirdThreadPage: SlotComponent<SkbirdThreadPageProps> = (props) =>
             </span>
           </div>
         </div>
-      </div>
+        </CardContent>
+      </Card>
 
       <SettingsSection
         title={
@@ -370,23 +374,27 @@ export const SkbirdThreadPage: SlotComponent<SkbirdThreadPageProps> = (props) =>
         {comments === null ? (
           <LoadingCards count={2} className="h-20" />
         ) : comments.length === 0 ? (
-          <div className="rounded-2xl bg-card py-8 text-center text-sm text-muted-foreground ring-1 ring-border/60">
-            {t("skbird.noComments")}
-          </div>
+          <Card className="py-8">
+            <CardContent className="text-center text-sm text-muted-foreground">
+              {t("skbird.noComments")}
+            </CardContent>
+          </Card>
         ) : (
-          <div className="overflow-hidden rounded-2xl bg-card ring-1 ring-border/60">
-            {comments.map((c, idx) => (
-              <SkbirdCommentItem
-                media={media}
-                t={t}
-                key={c.commentId}
-                comment={c}
-                threadId={thread.threadId}
-                likeComment={likeComment}
-                showDivider={idx > 0}
-              />
-            ))}
-          </div>
+          <Card className="gap-0 py-0">
+            <CardContent className="px-0">
+              {comments.map((c, idx) => (
+                <SkbirdCommentItem
+                  media={media}
+                  t={t}
+                  key={c.commentId}
+                  comment={c}
+                  threadId={thread.threadId}
+                  likeComment={likeComment}
+                  showDivider={idx > 0}
+                />
+              ))}
+            </CardContent>
+          </Card>
         )}
       </SettingsSection>
     </div>

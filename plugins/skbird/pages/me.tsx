@@ -145,7 +145,7 @@ export const SkbirdMePage: SlotComponent<SkbirdMePageProps> = (props) => {
                     t={t}
                     url={skbirdImageUrl(user.avatarUrl, { w: 100, h: 100 })}
                     alt={user.nickname}
-                    className="size-14 shrink-0 rounded-full object-cover ring-1 ring-border/50"
+                    className="size-14 shrink-0 rounded-full object-cover ring-1 ring-foreground/[0.06] dark:ring-foreground/10"
                   />
                 ) : null}
                 <div className="flex min-w-0 flex-1 flex-col gap-1">

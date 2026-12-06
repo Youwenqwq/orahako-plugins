@@ -183,37 +183,41 @@ export const SkbirdMessagesPage: SlotComponent<SkbirdMessagesPageProps> = (props
       ) : (
         <>
           <SettingsSection title={t("skbird.messagesListTitle")}>
-            <div className="divide-y divide-border/60 overflow-hidden rounded-2xl bg-card ring-1 ring-border/60">
-              {messages.map((m, i) => (
-                <div key={m.id || i} className="flex gap-3 px-4 py-3.5">
-                  {m.avatarUrl ? (
-                    <SkbirdImage
-                      media={media}
-                      t={t}
-                      url={skbirdImageUrl(m.avatarUrl, { w: 64, h: 64 })}
-                      alt={m.nickname}
-                      className="size-9 shrink-0 rounded-full object-cover ring-1 ring-border/40"
-                    />
-                  ) : null}
-                  <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                      {m.nickname ? (
-                        <span className="truncate font-medium text-foreground/85">{m.nickname}</span>
+            <Card className="gap-0 py-0">
+              <CardContent className="divide-y divide-border/60 px-0">
+                {messages.map((m, i) => (
+                  <div key={m.id || i} className="flex gap-3 px-4 py-3.5">
+                    {m.avatarUrl ? (
+                      <SkbirdImage
+                        media={media}
+                        t={t}
+                        url={skbirdImageUrl(m.avatarUrl, { w: 64, h: 64 })}
+                        alt={m.nickname}
+                        className="size-9 shrink-0 rounded-full object-cover ring-1 ring-foreground/[0.06] dark:ring-foreground/10"
+                      />
+                    ) : null}
+                    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                        {m.nickname ? (
+                          <span className="truncate font-medium text-foreground/85">
+                            {m.nickname}
+                          </span>
+                        ) : null}
+                        <span className="ml-auto shrink-0 tabular-nums">{m.timeText}</span>
+                      </div>
+                      {m.title ? (
+                        <div className="text-sm font-medium text-foreground">{m.title}</div>
                       ) : null}
-                      <span className="ml-auto shrink-0 tabular-nums">{m.timeText}</span>
+                      {m.content ? (
+                        <p className="text-sm leading-relaxed whitespace-pre-wrap text-muted-foreground">
+                          {m.content}
+                        </p>
+                      ) : null}
                     </div>
-                    {m.title ? (
-                      <div className="text-sm font-medium text-foreground">{m.title}</div>
-                    ) : null}
-                    {m.content ? (
-                      <p className="text-sm leading-relaxed whitespace-pre-wrap text-muted-foreground">
-                        {m.content}
-                      </p>
-                    ) : null}
                   </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </CardContent>
+            </Card>
           </SettingsSection>
           <div ref={sentinelRef} className="h-1" />
           {loadingMore ? (

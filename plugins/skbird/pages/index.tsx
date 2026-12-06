@@ -489,7 +489,7 @@ export const SkbirdIndexPage: SlotComponent<SkbirdIndexPageProps> = (props) => {
                   "h-7 shrink-0 rounded-full px-3 text-xs font-medium whitespace-nowrap transition-colors",
                   active
                     ? "bg-primary text-primary-foreground"
-                    : "bg-card text-muted-foreground ring-1 ring-border/60 hover:text-foreground"
+                    : "bg-card text-muted-foreground ring-1 ring-foreground/[0.06] hover:text-foreground dark:ring-foreground/10"
                 )}
               >
                 {c.name}
@@ -524,7 +524,7 @@ export const SkbirdIndexPage: SlotComponent<SkbirdIndexPageProps> = (props) => {
         </Empty>
       ) : (
         <>
-          <div className="divide-y divide-border/60 overflow-hidden rounded-2xl bg-card ring-1 ring-border/60 sm:flex sm:flex-col sm:gap-3 sm:divide-y-0 sm:overflow-visible sm:rounded-none sm:bg-transparent sm:ring-0">
+          <div className="flex flex-col gap-2.5 sm:gap-3">
             {threads.map((thread, i) => (
               <SkbirdThreadCard
                 media={media}

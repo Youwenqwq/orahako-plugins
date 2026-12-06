@@ -70,7 +70,7 @@ export function SkbirdCommentItem({
               t={t}
               url={skbirdImageUrl(comment.avatarUrl, { w: 48, h: 48 })}
               alt={comment.nickname}
-              className="size-5 shrink-0 rounded-full object-cover ring-1 ring-border/40"
+              className="size-5 shrink-0 rounded-full object-cover ring-1 ring-foreground/[0.06] dark:ring-foreground/10"
             />
           ) : null}
           <div className="flex min-w-0 items-center gap-1.5">
@@ -126,7 +126,7 @@ export function SkbirdCommentItem({
               t={t}
               url={skbirdImageUrl(comment.avatarUrl, { w: 64, h: 64 })}
               alt={comment.nickname}
-              className="mt-0.5 size-8 shrink-0 rounded-full object-cover ring-1 ring-border/40"
+              className="mt-0.5 size-8 shrink-0 rounded-full object-cover ring-1 ring-foreground/[0.06] dark:ring-foreground/10"
             />
           ) : null}
           <div className="flex min-w-0 flex-1 flex-col gap-1">
