@@ -26,7 +26,11 @@ import {
 import type { SkbirdDictionary } from "../i18n"
 import type { SkbirdConfigStoreInstance } from "../store"
 import { isCertThread, mergeSkbirdThread, type SkbirdComment, type SkbirdThread } from "../types"
-import { SkbirdImage, type SkbirdMediaAccess } from "../components/skbird-image"
+import {
+  SkbirdImage,
+  SkbirdImageLightbox,
+  type SkbirdMediaAccess,
+} from "../components/skbird-image"
 import { SkbirdCommentItem } from "../components/comment-item"
 
 export interface SkbirdThreadInject {
@@ -73,6 +77,10 @@ export const SkbirdThreadPage: SlotComponent<SkbirdThreadPageProps> = (props) =>
   const [error, setError] = useState<string | null>(null)
   const [likePending, setLikePending] = useState(false)
   const [markPending, setMarkPending] = useState(false)
+  const [galleryState, setGalleryState] = useState<{
+    index: number
+    previewSrcs: Record<number, string>
+  } | null>(null)
 
   const loadThread = useCallback(async () => {
     const client = getClient()
@@ -278,19 +286,37 @@ export const SkbirdThreadPage: SlotComponent<SkbirdThreadPageProps> = (props) =>
 
         {display.imgPaths.length > 0 ? (
           <div className="flex flex-wrap gap-2">
-            {display.imgPaths.map((p) => (
+            {display.imgPaths.map((p, idx) => (
               <SkbirdImage
                 media={media}
                 t={t}
-                key={p}
+                key={`${p}-${idx}`}
                 url={skbirdImageUrl(p, { w: 200, h: 200 })}
                 zoomUrl={skbirdImageUrl(p, "original")}
                 alt=""
                 className="size-24 rounded-xl object-cover ring-1 ring-border/40"
                 zoomable
+                onZoom={(previewSrc) =>
+                  setGalleryState({
+                    index: idx,
+                    previewSrcs: { [idx]: previewSrc },
+                  })
+                }
               />
             ))}
           </div>
+        ) : null}
+        {galleryState && display.imgPaths.length > 0 ? (
+          <SkbirdImageLightbox
+            media={media}
+            t={t}
+            items={display.imgPaths.map((p, idx) => ({
+              url: skbirdImageUrl(p, "original"),
+              previewSrc: galleryState.previewSrcs[idx],
+            }))}
+            initialIndex={galleryState.index}
+            onClose={() => setGalleryState(null)}
+          />
         ) : null}
 
         <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-3 text-xs text-muted-foreground tabular-nums">

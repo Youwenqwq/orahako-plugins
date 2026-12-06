@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react"
-import { X } from "lucide-react"
+import { useCallback, useEffect, useRef, useState } from "react"
+import { createPortal } from "react-dom"
+import { ChevronLeft, ChevronRight, Download, X } from "lucide-react"
 import { toast } from "sonner"
 import type { Translator } from "@orahako/sdk"
 import {
@@ -13,8 +14,35 @@ import {
   DrawerTitle,
   Skeleton,
   useBackLayer,
+  useHaptics,
 } from "@orahako/ui-primitives"
 import type { SkbirdDictionary } from "../i18n"
+import {
+  clamp,
+  clampTransform,
+  computeDismissVisual,
+  computeDoubleTapTarget,
+  computePanBounds,
+  computePinchTransform,
+  computeWheelZoom,
+  DEFAULT_TRANSFORM,
+  DOUBLE_TAP_DIST_PX,
+  DOUBLE_TAP_MS,
+  LONG_PRESS_MS,
+  LONG_PRESS_SLOP_PX,
+  MIN_SCALE,
+  rubberband,
+  rubberbandTransform,
+  shouldDismissOnRelease,
+  shouldSwipeGallery,
+  SLIDE_GAP_PX,
+  TAP_SLOP_PX,
+  VelocityTracker,
+  type PinchStart,
+  type RectSize,
+  type Transform,
+  type ViewportBox,
+} from "./lightbox-gesture"
 
 /** Host capabilities an image needs: transport, gallery save and native flag. */
 export interface SkbirdMediaAccess {
@@ -23,19 +51,19 @@ export interface SkbirdMediaAccess {
   readonly saveImage: (blob: Blob, fileName?: string) => Promise<{ uri: string }>
 }
 
+/** Single item displayed in the fullscreen image viewer. */
+export interface SkbirdLightboxItem {
+  readonly url: string
+  readonly previewSrc?: string
+  readonly initialSrc?: string
+  readonly alt?: string
+}
+
 /** 关闭动画时长，与过渡类 duration 匹配 */
 const LIGHTBOX_TRANSITION_MS = 200
+const BACKDROP_ALPHA = 0.9
 
-const MIN_SCALE = 1
-const MAX_SCALE = 5
-/** 点击/双击放大到的倍率 */
-const ZOOM_STEP = 2.5
-const DOUBLE_TAP_MS = 300
-/** 位移小于该值视为点按而非拖拽 */
-const TAP_SLOP_PX = 8
-
-/** 长按触发保存的延迟 */
-const LONG_PRESS_MS = 500
+type GestureMode = "idle" | "pending" | "pan" | "dismiss" | "swipe" | "pinch"
 
 /** 从 MIME 类型推导文件扩展名 */
 function extForMime(mime: string): string {
@@ -45,161 +73,487 @@ function extForMime(mime: string): string {
   return sub
 }
 
-function Lightbox({
+function LightboxSlide({
+  media,
+  item,
+  index,
+  activeIndex,
+  blobCache,
+  setWrapRef,
+  setImgRef,
+  onImageLoad,
+}: {
+  media: SkbirdMediaAccess
+  item: SkbirdLightboxItem
+  index: number
+  activeIndex: number
+  blobCache: Map<string, string>
+  setWrapRef: (index: number, el: HTMLDivElement | null) => void
+  setImgRef: (index: number, el: HTMLImageElement | null) => void
+  onImageLoad: (index: number) => void
+}) {
+  const direct = item.url.startsWith("https://")
+  const initialResolved = direct
+    ? item.url
+    : (item.initialSrc ?? blobCache.get(item.url) ?? null)
+  const [fullSrc, setFullSrc] = useState<string | null>(initialResolved)
+  const [failed, setFailed] = useState(false)
+  const shouldLoad = Math.abs(index - activeIndex) <= 1
+
+  useEffect(() => {
+    if (direct) {
+      setFullSrc(item.url)
+      setFailed(false)
+      return
+    }
+    if (item.initialSrc) {
+      setFullSrc(item.initialSrc)
+      setFailed(false)
+      return
+    }
+    const cached = blobCache.get(item.url)
+    if (cached) {
+      setFullSrc(cached)
+      setFailed(false)
+      return
+    }
+    if (!shouldLoad) return
+
+    let cancelled = false
+    setFailed(false)
+    media
+      .fetchImage(item.url)
+      .then((blob) => {
+        if (cancelled) return
+        const existing = blobCache.get(item.url)
+        const objectUrl = existing ?? URL.createObjectURL(blob)
+        if (!existing) blobCache.set(item.url, objectUrl)
+        setFullSrc(objectUrl)
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(true)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [media, item.url, item.initialSrc, direct, shouldLoad, blobCache])
+
+  const displaySrc = fullSrc ?? item.previewSrc ?? null
+
+  return (
+    <div className="flex h-full w-full shrink-0 items-center justify-center overflow-hidden">
+      <div
+        ref={(el) => setWrapRef(index, el)}
+        className="flex h-full w-full items-center justify-center will-change-transform"
+      >
+        {displaySrc ? (
+          <img
+            ref={(el) => setImgRef(index, el)}
+            src={displaySrc}
+            alt={item.alt ?? ""}
+            draggable={false}
+            onLoad={() => onImageLoad(index)}
+            className="max-h-full max-w-full object-contain select-none md:max-h-[92%] md:max-w-[92%]"
+          />
+        ) : failed ? (
+          <div className="rounded-xl bg-white/10 px-4 py-2 text-xs text-white/75">
+            {item.alt || "—"}
+          </div>
+        ) : (
+          <Skeleton className="h-56 w-56 rounded-2xl bg-white/10" />
+        )}
+      </div>
+    </div>
+  )
+}
+
+export function SkbirdImageLightbox({
   media,
   t,
-  url,
-  alt,
+  items,
+  initialIndex = 0,
   onClose,
 }: {
   media: SkbirdMediaAccess
   t: Translator<SkbirdDictionary>
-  url: string
-  alt: string
+  items: ReadonlyArray<SkbirdLightboxItem>
+  initialIndex?: number
   onClose: () => void
 }) {
+  const performHaptic = useHaptics()
+  const safeInitial = clamp(initialIndex, 0, Math.max(0, items.length - 1))
+  const [activeIndex, setActiveIndex] = useState(safeInitial)
   const [entered, setEntered] = useState(false)
   const [closing, setClosing] = useState(false)
   const [zoomedIn, setZoomedIn] = useState(false)
-  const wrapRef = useRef<HTMLDivElement | null>(null)
-  /** 当前变换。手势期间直写 DOM，不进 React state */
-  const tfRef = useRef({ scale: 1, x: 0, y: 0 })
+  const [hudVisible, setHudVisible] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [saveSheetOpen, setSaveSheetOpen] = useState(false)
+
+  const viewportRef = useRef<HTMLDivElement | null>(null)
+  const trackRef = useRef<HTMLDivElement | null>(null)
+  const slideWrapRefs = useRef(new Map<number, HTMLDivElement>())
+  const slideImgRefs = useRef(new Map<number, HTMLImageElement>())
+  const blobCacheRef = useRef(new Map<string, string>())
+
+  const tfRef = useRef<Transform>({ ...DEFAULT_TRANSFORM })
+  const activeIndexRef = useRef(safeInitial)
+  activeIndexRef.current = activeIndex
+  const closingRef = useRef(false)
+  closingRef.current = closing
+  const saveSheetOpenRef = useRef(false)
+  saveSheetOpenRef.current = saveSheetOpen
+
   const pointersRef = useRef(new Map<number, { x: number; y: number }>())
-  const gestureRef = useRef({
+  const velocityRef = useRef(new VelocityTracker())
+  const gestureRef = useRef<{
+    mode: GestureMode
+    downX: number
+    downY: number
+    downTime: number
+    lastX: number
+    lastY: number
+    startTransform: Transform
+    pinchStart: PinchStart | null
+    pinchParticipated: boolean
+    longPressed: boolean
+    lastTapTime: number
+    lastTapX: number
+    lastTapY: number
+  }>({
+    mode: "idle",
     downX: 0,
     downY: 0,
-    moved: false,
+    downTime: 0,
     lastX: 0,
     lastY: 0,
-    pinchDist: 0,
-    pinchScale: 1,
+    startTransform: { ...DEFAULT_TRANSFORM },
+    pinchStart: null,
+    pinchParticipated: false,
+    longPressed: false,
     lastTapTime: 0,
     lastTapX: 0,
     lastTapY: 0,
   })
-  /** 长按保存计时器句柄（仅原生端触屏） */
-  const longPressTimerRef = useRef<number | undefined>(undefined)
-  const [saving, setSaving] = useState(false)
-  const [saveSheetOpen, setSaveSheetOpen] = useState(false)
-  const native = media.isNative
 
-  // 挂载后下一帧进入，触发开启过渡
+  const longPressTimerRef = useRef<number | undefined>(undefined)
+  const singleTapTimerRef = useRef<number | undefined>(undefined)
+  const closeTimerRef = useRef<number | undefined>(undefined)
+  const flingRafRef = useRef<number | undefined>(undefined)
+
+  const native = media.isNative
+  const count = items.length
+
+  const cancelLongPress = useCallback(() => {
+    clearTimeout(longPressTimerRef.current)
+    longPressTimerRef.current = undefined
+  }, [])
+
+  const cancelSingleTap = useCallback(() => {
+    clearTimeout(singleTapTimerRef.current)
+    singleTapTimerRef.current = undefined
+  }, [])
+
+  const cancelFling = useCallback(() => {
+    if (flingRafRef.current !== undefined) {
+      cancelAnimationFrame(flingRafRef.current)
+      flingRafRef.current = undefined
+    }
+  }, [])
+
+  const getViewportBox = useCallback((): ViewportBox => {
+    const rect = viewportRef.current?.getBoundingClientRect()
+    if (rect && rect.width > 0 && rect.height > 0) {
+      return { left: rect.left, top: rect.top, width: rect.width, height: rect.height }
+    }
+    return {
+      left: 0,
+      top: 0,
+      width: typeof window !== "undefined" ? window.innerWidth : 390,
+      height: typeof window !== "undefined" ? window.innerHeight : 844,
+    }
+  }, [])
+
+  const getContentSize = useCallback((index = activeIndexRef.current): RectSize => {
+    const img = slideImgRefs.current.get(index)
+    return {
+      width: img?.offsetWidth || 0,
+      height: img?.offsetHeight || 0,
+    }
+  }, [])
+
+  const isPointInsideImage = useCallback((clientX: number, clientY: number): boolean => {
+    const img = slideImgRefs.current.get(activeIndexRef.current)
+    if (!img) return false
+    const r = img.getBoundingClientRect()
+    return (
+      r.width > 0 &&
+      r.height > 0 &&
+      clientX >= r.left &&
+      clientX <= r.right &&
+      clientY >= r.top &&
+      clientY <= r.bottom
+    )
+  }, [])
+
+  const applySlideTransform = useCallback(
+    (tf: Transform, animate: boolean, index = activeIndexRef.current) => {
+      const el = slideWrapRefs.current.get(index)
+      if (el) {
+        el.style.transition = animate ? "transform 220ms cubic-bezier(0.22, 1, 0.36, 1)" : "none"
+        el.style.transform = `translate3d(${tf.x}px, ${tf.y}px, 0) scale(${tf.scale})`
+      }
+      if (index === activeIndexRef.current) {
+        tfRef.current = tf
+        setZoomedIn(tf.scale > MIN_SCALE + 0.01)
+      }
+    },
+    []
+  )
+
+  const applyTrackPosition = useCallback(
+    (offsetPx: number, animate: boolean, index = activeIndexRef.current) => {
+      const track = trackRef.current
+      if (!track) return
+      const { width } = getViewportBox()
+      const base = -index * (width + SLIDE_GAP_PX)
+      track.style.transition = animate ? "transform 240ms cubic-bezier(0.22, 1, 0.36, 1)" : "none"
+      track.style.transform = `translate3d(${base + offsetPx}px, 0, 0)`
+    },
+    [getViewportBox]
+  )
+
+  const setBackdropOpacity = useCallback((opacity: number, animate: boolean) => {
+    const vp = viewportRef.current
+    if (!vp) return
+    vp.style.transition = animate
+      ? `background-color ${LIGHTBOX_TRANSITION_MS}ms ease-out, opacity ${LIGHTBOX_TRANSITION_MS}ms ease-out`
+      : "none"
+    vp.style.backgroundColor = `rgba(0, 0, 0, ${(BACKDROP_ALPHA * opacity).toFixed(3)})`
+  }, [])
+
+  const beginClose = useCallback(() => {
+    if (closingRef.current) return
+    closingRef.current = true
+    cancelLongPress()
+    cancelSingleTap()
+    cancelFling()
+    pointersRef.current.clear()
+    if (viewportRef.current) {
+      viewportRef.current.style.transition = ""
+    }
+    setClosing(true)
+    closeTimerRef.current = window.setTimeout(onClose, LIGHTBOX_TRANSITION_MS)
+  }, [cancelFling, cancelLongPress, cancelSingleTap, onClose])
+
+  const beginDismissClose = useCallback(
+    (dx: number, dy: number) => {
+      if (closingRef.current) return
+      closingRef.current = true
+      cancelLongPress()
+      cancelSingleTap()
+      cancelFling()
+      pointersRef.current.clear()
+      const el = slideWrapRefs.current.get(activeIndexRef.current)
+      if (el) {
+        const flyY = dy + (dy >= 0 ? 160 : -160)
+        el.style.transition = `transform ${LIGHTBOX_TRANSITION_MS}ms cubic-bezier(0.22, 1, 0.36, 1)`
+        el.style.transform = `translate3d(${dx * 0.45}px, ${flyY}px, 0) scale(0.72)`
+      }
+      setBackdropOpacity(0, true)
+      setClosing(true)
+      closeTimerRef.current = window.setTimeout(onClose, LIGHTBOX_TRANSITION_MS)
+    },
+    [cancelFling, cancelLongPress, cancelSingleTap, onClose, setBackdropOpacity]
+  )
+
+  const clearPointers = useCallback(() => {
+    pointersRef.current.clear()
+    cancelLongPress()
+    const g = gestureRef.current
+    const wasActive = g.mode !== "idle" && g.mode !== "pending"
+    g.mode = "idle"
+    g.pinchStart = null
+    if (wasActive && !closingRef.current) {
+      applyTrackPosition(0, true)
+      setBackdropOpacity(1, true)
+      const clamped = clampTransform(tfRef.current, getViewportBox(), getContentSize())
+      applySlideTransform(clamped, true)
+    }
+  }, [
+    applySlideTransform,
+    applyTrackPosition,
+    cancelLongPress,
+    getContentSize,
+    getViewportBox,
+    setBackdropOpacity,
+  ])
+
+  const goToIndex = useCallback(
+    (nextIndex: number) => {
+      const clampedIdx = clamp(nextIndex, 0, Math.max(0, items.length - 1))
+      if (clampedIdx === activeIndexRef.current) {
+        applyTrackPosition(0, true)
+        return
+      }
+      cancelFling()
+      const prevIdx = activeIndexRef.current
+      activeIndexRef.current = clampedIdx
+      setActiveIndex(clampedIdx)
+      applyTrackPosition(0, true, clampedIdx)
+      applySlideTransform({ ...DEFAULT_TRANSFORM }, true, prevIdx)
+      tfRef.current = { ...DEFAULT_TRANSFORM }
+      setZoomedIn(false)
+    },
+    [applySlideTransform, applyTrackPosition, cancelFling, items.length]
+  )
+
+  const startFling = useCallback(
+    (initialVx: number, initialVy: number) => {
+      cancelFling()
+      let vx = initialVx
+      let vy = initialVy
+      let prevTime = performance.now()
+      const startedAt = prevTime
+
+      const step = (now: number) => {
+        const dt = Math.min(32, Math.max(1, now - prevTime))
+        prevTime = now
+
+        const view = getViewportBox()
+        const content = getContentSize()
+        const cur = tfRef.current
+        const bounds = computePanBounds(view, content, cur.scale)
+
+        const rawX = cur.x + vx * dt
+        const rawY = cur.y + vy * dt
+        const outX = rawX < -bounds.maxX || rawX > bounds.maxX
+        const outY = rawY < -bounds.maxY || rawY > bounds.maxY
+
+        const nextTf = rubberbandTransform({ scale: cur.scale, x: rawX, y: rawY }, view, content)
+        applySlideTransform(nextTf, false)
+
+        const decay = Math.exp(-0.0045 * dt)
+        vx *= outX ? decay * 0.55 : decay
+        vy *= outY ? decay * 0.55 : decay
+
+        if (Math.hypot(vx, vy) < 0.03 || now - startedAt > 900) {
+          flingRafRef.current = undefined
+          const settled = clampTransform(tfRef.current, view, content)
+          if (settled.x !== tfRef.current.x || settled.y !== tfRef.current.y) {
+            applySlideTransform(settled, true)
+          }
+          return
+        }
+        flingRafRef.current = requestAnimationFrame(step)
+      }
+
+      flingRafRef.current = requestAnimationFrame(step)
+    },
+    [applySlideTransform, cancelFling, getContentSize, getViewportBox]
+  )
+
+  // Mount enter transition + clean up cached object URLs and timers on unmount
   useEffect(() => {
     const raf = requestAnimationFrame(() => setEntered(true))
-    return () => cancelAnimationFrame(raf)
+    const cache = blobCacheRef.current
+    return () => {
+      cancelAnimationFrame(raf)
+      clearTimeout(longPressTimerRef.current)
+      clearTimeout(singleTapTimerRef.current)
+      clearTimeout(closeTimerRef.current)
+      if (flingRafRef.current !== undefined) cancelAnimationFrame(flingRafRef.current)
+      for (const objectUrl of cache.values()) {
+        URL.revokeObjectURL(objectUrl)
+      }
+      cache.clear()
+    }
   }, [])
 
-  // 卸载时清理长按计时器
+  // Position track initially and keep aligned across viewport resizes / orientation changes
   useEffect(() => {
-    return () => clearTimeout(longPressTimerRef.current)
-  }, [])
+    applyTrackPosition(0, false, activeIndexRef.current)
+    const onResize = () => {
+      applyTrackPosition(0, false, activeIndexRef.current)
+      const clamped = clampTransform(tfRef.current, getViewportBox(), getContentSize())
+      applySlideTransform(clamped, false)
+    }
+    window.addEventListener("resize", onResize)
+    return () => window.removeEventListener("resize", onResize)
+  }, [applySlideTransform, applyTrackPosition, getContentSize, getViewportBox])
 
-  // 打开期间锁定背景滚动 + Esc 关闭
+  // Lock background scroll + keyboard controls
   useEffect(() => {
-    const prev = document.body.style.overflow
+    const prevOverflow = document.body.style.overflow
     document.body.style.overflow = "hidden"
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") beginClose()
+      if (e.key === "Escape") {
+        if (!saveSheetOpenRef.current) beginClose()
+      } else if (e.key === "ArrowLeft") {
+        goToIndex(activeIndexRef.current - 1)
+      } else if (e.key === "ArrowRight") {
+        goToIndex(activeIndexRef.current + 1)
+      }
     }
     window.addEventListener("keydown", onKey)
     return () => {
-      document.body.style.overflow = prev
+      document.body.style.overflow = prevOverflow
       window.removeEventListener("keydown", onKey)
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [beginClose, goToIndex])
 
-  function beginClose() {
-    if (closing) return
-    setClosing(true)
-    setTimeout(onClose, LIGHTBOX_TRANSITION_MS)
-  }
-
-  useBackLayer(beginClose)
-
-  function applyTransform(animate: boolean) {
-    const el = wrapRef.current
-    if (!el) return
-    el.style.transition = animate ? "transform 200ms ease-out" : "none"
-    const { scale, x, y } = tfRef.current
-    el.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${scale})`
-    setZoomedIn(scale > MIN_SCALE)
-  }
-
-  /** 拖拽边界：图片不拖出当前灯箱容器（兼容全屏与多窗口 Shell） */
-  function clampPan() {
-    const el = wrapRef.current
-    if (!el) return
-    const container = el.parentElement
-    const viewW = container?.clientWidth || window.innerWidth
-    const viewH = container?.clientHeight || window.innerHeight
-    const img = el.querySelector("img")
-    const contentW = img?.offsetWidth || el.offsetWidth
-    const contentH = img?.offsetHeight || el.offsetHeight
-    const tf = tfRef.current
-    const maxX = Math.max(0, (contentW * tf.scale - viewW) / 2)
-    const maxY = Math.max(0, (contentH * tf.scale - viewH) / 2)
-    tf.x = Math.min(maxX, Math.max(-maxX, tf.x))
-    tf.y = Math.min(maxY, Math.max(-maxY, tf.y))
-  }
-
-  /** 以灯箱容器中心为基准缩放（焦点保持不动） */
-  function zoomAt(clientX: number, clientY: number, nextScale: number, animate: boolean) {
-    const tf = tfRef.current
-    const s1 = Math.min(MAX_SCALE, Math.max(MIN_SCALE, nextScale))
-    if (s1 === MIN_SCALE) {
-      tf.scale = MIN_SCALE
-      tf.x = 0
-      tf.y = 0
-    } else {
-      const rect = wrapRef.current?.parentElement?.getBoundingClientRect()
-      const cx = rect ? rect.left + rect.width / 2 : window.innerWidth / 2
-      const cy = rect ? rect.top + rect.height / 2 : window.innerHeight / 2
-      const k = s1 / tf.scale
-      const dx = clientX - (cx + tf.x)
-      const dy = clientY - (cy + tf.y)
-      tf.x = clientX - cx - dx * k
-      tf.y = clientY - cy - dy * k
-      tf.scale = s1
-      clampPan()
+  // Guard against Android WebView native pinch-zoom bleed-through and window blur ghost pointers
+  useEffect(() => {
+    const vp = viewportRef.current
+    if (!vp) return
+    const preventNativeTouchZoom = (e: TouchEvent) => {
+      if (!saveSheetOpenRef.current) {
+        e.preventDefault()
+      }
     }
-    applyTransform(animate)
-  }
+    const onBlur = () => clearPointers()
+    vp.addEventListener("touchmove", preventNativeTouchZoom, { passive: false })
+    window.addEventListener("blur", onBlur)
+    return () => {
+      vp.removeEventListener("touchmove", preventNativeTouchZoom)
+      window.removeEventListener("blur", onBlur)
+    }
+  }, [clearPointers])
 
-  function toggleZoom(clientX: number, clientY: number) {
-    zoomAt(clientX, clientY, tfRef.current.scale > MIN_SCALE ? MIN_SCALE : ZOOM_STEP, true)
-  }
+  // Clear active pointers whenever the Save Drawer opens (Vaul interrupts pointer stream)
+  useEffect(() => {
+    if (saveSheetOpen) {
+      clearPointers()
+    }
+  }, [saveSheetOpen, clearPointers])
 
-  /** 取消挂起的长按保存 */
-  function cancelLongPress() {
-    clearTimeout(longPressTimerRef.current)
-    longPressTimerRef.current = undefined
-  }
+  useBackLayer(beginClose, !saveSheetOpen)
 
-  /** 长按弹出保存确认（仅原生端触屏）：按住 500ms 未移动即触发 */
-  function startLongPress() {
+  const startLongPress = useCallback(() => {
     cancelLongPress()
     longPressTimerRef.current = window.setTimeout(() => {
       longPressTimerRef.current = undefined
-      // 已按长按处理，抬手不再视为点按/双击
       const g = gestureRef.current
-      g.moved = true
+      g.longPressed = true
+      g.mode = "idle"
       g.lastTapTime = 0
-      // 触觉反馈（WebView 无权限时静默失败）
-      navigator.vibrate?.(15)
+      cancelSingleTap()
+      performHaptic("longPress")
       setSaveSheetOpen(true)
     }, LONG_PRESS_MS)
-  }
+  }, [cancelLongPress, cancelSingleTap, performHaptic])
 
   /** 取当前展示图片的二进制：优先复用 object URL，退回宿主 HTTP 拉取 */
   async function loadDisplayedBlob(): Promise<Blob> {
-    const img = wrapRef.current?.querySelector("img")
+    const currentItem = items[activeIndexRef.current]
+    const img = slideImgRefs.current.get(activeIndexRef.current)
     const src = img?.currentSrc || img?.src
     if (src?.startsWith("blob:")) {
       const blob = await (await fetch(src)).blob()
       if (blob.size > 0) return blob
     }
-    return media.fetchImage(url)
+    return media.fetchImage(currentItem?.url ?? "")
   }
 
   async function saveImage() {
@@ -207,11 +561,22 @@ function Lightbox({
     setSaving(true)
     try {
       const blob = await loadDisplayedBlob()
-      await media.saveImage(
-        blob,
-        `skbird_${Date.now()}.${extForMime(blob.type || "image/jpeg")}`
-      )
+      const fileName = `skbird_${Date.now()}.${extForMime(blob.type || "image/jpeg")}`
+      if (native) {
+        await media.saveImage(blob, fileName)
+        performHaptic("confirm")
+      } else {
+        const dlUrl = URL.createObjectURL(blob)
+        const a = document.createElement("a")
+        a.href = dlUrl
+        a.download = fileName
+        document.body.appendChild(a)
+        a.click()
+        a.remove()
+        window.setTimeout(() => URL.revokeObjectURL(dlUrl), 1000)
+      }
       toast.success(t("skbird.imageSaved"))
+      setSaveSheetOpen(false)
     } catch (err) {
       console.warn("[skbird] 保存图片失败:", err)
       toast.error(t("skbird.imageSaveFailed"))
@@ -221,145 +586,429 @@ function Lightbox({
   }
 
   function onPointerDown(e: React.PointerEvent<HTMLDivElement>) {
-    e.preventDefault()
-    wrapRef.current?.setPointerCapture(e.pointerId)
+    if (closingRef.current || saveSheetOpenRef.current) return
+    if (e.pointerType === "mouse" && e.button !== 0) return
+
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId)
+    } catch {
+      // Ignore capture failures on synthetic or already-released pointers.
+    }
+
+    cancelFling()
+    cancelSingleTap()
+    if (pointersRef.current.size >= 2 && !pointersRef.current.has(e.pointerId)) {
+      // Guard against stale ghost pointers blocking gesture recognition.
+      pointersRef.current.clear()
+    }
     pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+
     const g = gestureRef.current
     if (pointersRef.current.size === 1) {
+      g.mode = "pending"
       g.downX = g.lastX = e.clientX
       g.downY = g.lastY = e.clientY
-      g.moved = false
+      g.downTime = performance.now()
+      g.startTransform = { ...tfRef.current }
+      g.pinchStart = null
+      g.pinchParticipated = false
+      g.longPressed = false
+      velocityRef.current.reset()
+      velocityRef.current.add(e.clientX, e.clientY, performance.now())
       if (native && e.pointerType === "touch") startLongPress()
     } else if (pointersRef.current.size === 2) {
       cancelLongPress()
-      const [a, b] = [...pointersRef.current.values()]
-      g.pinchDist = Math.hypot(a!.x - b!.x, a!.y - b!.y)
-      g.pinchScale = tfRef.current.scale
-      g.moved = true // 双指参与后不再算点按
+      cancelSingleTap()
+      if (g.mode === "dismiss") {
+        setBackdropOpacity(1, false)
+      } else if (g.mode === "swipe") {
+        applyTrackPosition(0, true)
+      }
+      const [a, b] = [...pointersRef.current.values()] as [
+        { x: number; y: number },
+        { x: number; y: number },
+      ]
+      const dist = Math.hypot(a.x - b.x, a.y - b.y)
+      const midX = (a.x + b.x) / 2
+      const midY = (a.y + b.y) / 2
+      g.mode = "pinch"
+      g.lastX = midX
+      g.lastY = midY
+      g.pinchParticipated = true
+      g.pinchStart = {
+        dist: Math.max(dist, 1),
+        midX,
+        midY,
+        scale: tfRef.current.scale,
+        x: tfRef.current.x,
+        y: tfRef.current.y,
+      }
     }
   }
 
   function onPointerMove(e: React.PointerEvent<HTMLDivElement>) {
     const p = pointersRef.current.get(e.pointerId)
-    if (!p) return
+    if (!p || closingRef.current) return
     p.x = e.clientX
     p.y = e.clientY
+
     const g = gestureRef.current
-    const tf = tfRef.current
-    if (pointersRef.current.size === 2) {
-      // 捏合：中点位移平移 + 以中点为焦点缩放
-      const [a, b] = [...pointersRef.current.values()]
-      const dist = Math.hypot(a!.x - b!.x, a!.y - b!.y)
-      const midX = (a!.x + b!.x) / 2
-      const midY = (a!.y + b!.y) / 2
-      tf.x += midX - g.lastX
-      tf.y += midY - g.lastY
+    const view = getViewportBox()
+    const content = getContentSize()
+
+    if (pointersRef.current.size === 2 && g.pinchStart) {
+      const [a, b] = [...pointersRef.current.values()] as [
+        { x: number; y: number },
+        { x: number; y: number },
+      ]
+      const dist = Math.hypot(a.x - b.x, a.y - b.y)
+      const midX = (a.x + b.x) / 2
+      const midY = (a.y + b.y) / 2
       g.lastX = midX
       g.lastY = midY
-      zoomAt(midX, midY, g.pinchScale * (dist / g.pinchDist), false)
-    } else if (pointersRef.current.size === 1) {
-      const dx = e.clientX - g.lastX
-      const dy = e.clientY - g.lastY
-      g.lastX = e.clientX
-      g.lastY = e.clientY
-      if (!g.moved && Math.hypot(e.clientX - g.downX, e.clientY - g.downY) > TAP_SLOP_PX) {
-        g.moved = true
-        cancelLongPress()
+      const next = computePinchTransform(g.pinchStart, { dist, midX, midY }, view, content)
+      applySlideTransform(next, false)
+      return
+    }
+
+    if (pointersRef.current.size !== 1) return
+
+    const dx = e.clientX - g.downX
+    const dy = e.clientY - g.downY
+    const dist = Math.hypot(dx, dy)
+    g.lastX = e.clientX
+    g.lastY = e.clientY
+    velocityRef.current.add(e.clientX, e.clientY, performance.now())
+
+    if (dist > LONG_PRESS_SLOP_PX) {
+      cancelLongPress()
+    }
+
+    if (g.mode === "pending" && dist > TAP_SLOP_PX) {
+      cancelSingleTap()
+      if (tfRef.current.scale > MIN_SCALE + 0.01) {
+        g.mode = "pan"
+        g.downX = e.clientX
+        g.downY = e.clientY
+        g.startTransform = { ...tfRef.current }
+      } else if (count > 1 && Math.abs(dx) > Math.abs(dy) * 1.15) {
+        g.mode = "swipe"
+      } else {
+        g.mode = "dismiss"
       }
-      if (tf.scale > MIN_SCALE) {
-        tf.x += dx
-        tf.y += dy
-        clampPan()
-        applyTransform(false)
-      }
+    }
+
+    if (g.mode === "pan") {
+      const next = rubberbandTransform(
+        {
+          scale: g.startTransform.scale,
+          x: g.startTransform.x + (e.clientX - g.downX),
+          y: g.startTransform.y + (e.clientY - g.downY),
+        },
+        view,
+        content
+      )
+      applySlideTransform(next, false)
+    } else if (g.mode === "dismiss") {
+      const visual = computeDismissVisual(dx, dy, view.height)
+      applySlideTransform({ scale: visual.scale, x: visual.x, y: visual.y }, false)
+      setBackdropOpacity(visual.backdropOpacity, false)
+    } else if (g.mode === "swipe") {
+      const atStartEdge = activeIndexRef.current === 0 && dx > 0
+      const atEndEdge = activeIndexRef.current === count - 1 && dx < 0
+      const effectiveDx =
+        atStartEdge || atEndEdge ? rubberband(dx, 0, 0, Math.max(view.width * 0.35, 96)) : dx
+      applyTrackPosition(effectiveDx, false)
     }
   }
 
-  function onPointerEnd(e: React.PointerEvent<HTMLDivElement>) {
-    const g = gestureRef.current
-    const wasTap = pointersRef.current.size === 1 && !g.moved
+  function onPointerUp(e: React.PointerEvent<HTMLDivElement>) {
+    if (!pointersRef.current.has(e.pointerId)) return
     pointersRef.current.delete(e.pointerId)
     cancelLongPress()
+
+    const g = gestureRef.current
+    const view = getViewportBox()
+    const content = getContentSize()
+
     if (pointersRef.current.size === 1) {
-      // 双指抬起一只：以剩余手指位置重启单指拖拽
-      const [rest] = [...pointersRef.current.values()]
-      g.downX = g.lastX = rest!.x
-      g.downY = g.lastY = rest!.y
-      g.moved = true
+      // Dropped from two fingers to one: continue panning smoothly from remaining finger
+      const [rest] = [...pointersRef.current.values()] as [{ x: number; y: number }]
+      g.mode = "pan"
+      g.pinchStart = null
+      g.downX = g.lastX = rest.x
+      g.downY = g.lastY = rest.y
+      g.startTransform = { ...tfRef.current }
+      velocityRef.current.reset()
+      velocityRef.current.add(rest.x, rest.y, performance.now())
       return
     }
-    if (!wasTap) return
-    if (e.pointerType === "mouse") {
-      toggleZoom(e.clientX, e.clientY)
-      return
-    }
-    // 触屏：双击缩放（单击不动作，避免延迟）
+
+    if (pointersRef.current.size > 0) return
+
+    const mode = g.mode
+    g.mode = "idle"
+    g.pinchStart = null
+
     const now = performance.now()
+    const { vx, vy } = velocityRef.current.velocity(now)
+
+    if (mode === "dismiss") {
+      const dx = e.clientX - g.downX
+      const dy = e.clientY - g.downY
+      if (shouldDismissOnRelease(dy, vy)) {
+        beginDismissClose(dx, dy)
+      } else {
+        applySlideTransform({ ...DEFAULT_TRANSFORM }, true)
+        setBackdropOpacity(1, true)
+      }
+      return
+    }
+
+    if (mode === "swipe") {
+      const dx = e.clientX - g.downX
+      const step = shouldSwipeGallery(dx, vx, view.width, activeIndexRef.current, count)
+      if (step !== 0) {
+        goToIndex(activeIndexRef.current + step)
+      } else {
+        applyTrackPosition(0, true)
+      }
+      return
+    }
+
+    if (mode === "pinch" || mode === "pan") {
+      const clamped = clampTransform(tfRef.current, view, content)
+      if (mode === "pan" && clamped.scale > MIN_SCALE + 0.01 && Math.hypot(vx, vy) > 0.16) {
+        startFling(vx, vy)
+      } else if (
+        clamped.scale !== tfRef.current.scale ||
+        clamped.x !== tfRef.current.x ||
+        clamped.y !== tfRef.current.y
+      ) {
+        applySlideTransform(clamped, true)
+      }
+      return
+    }
+
+    if (mode !== "pending" || g.longPressed || g.pinchParticipated) return
+
+    const tappedImage = isPointInsideImage(e.clientX, e.clientY)
+
+    if (e.pointerType === "mouse") {
+      if (!tappedImage) {
+        beginClose()
+        return
+      }
+      const target = computeDoubleTapTarget(
+        e.clientX,
+        e.clientY,
+        tfRef.current.scale,
+        view,
+        content
+      )
+      applySlideTransform(target, true)
+      return
+    }
+
+    // Touch / pen: double-tap zooms image; single-tap closes when unzoomed or toggles HUD when zoomed
+    if (!tappedImage && tfRef.current.scale <= MIN_SCALE + 0.01) {
+      beginClose()
+      return
+    }
+
     const isDoubleTap =
-      now - g.lastTapTime < DOUBLE_TAP_MS &&
-      Math.hypot(e.clientX - g.lastTapX, e.clientY - g.lastTapY) < 40
+      tappedImage &&
+      g.downTime - g.lastTapTime < DOUBLE_TAP_MS &&
+      Math.hypot(e.clientX - g.lastTapX, e.clientY - g.lastTapY) < DOUBLE_TAP_DIST_PX
+
     if (isDoubleTap) {
+      cancelSingleTap()
       g.lastTapTime = 0
-      toggleZoom(e.clientX, e.clientY)
+      const target = computeDoubleTapTarget(
+        e.clientX,
+        e.clientY,
+        tfRef.current.scale,
+        view,
+        content
+      )
+      applySlideTransform(target, true)
     } else {
       g.lastTapTime = now
       g.lastTapX = e.clientX
       g.lastTapY = e.clientY
+      cancelSingleTap()
+      singleTapTimerRef.current = window.setTimeout(() => {
+        singleTapTimerRef.current = undefined
+        if (tfRef.current.scale <= MIN_SCALE + 0.01) {
+          beginClose()
+        } else {
+          setHudVisible((v) => !v)
+        }
+      }, DOUBLE_TAP_MS)
+    }
+  }
+
+  function handleSlideImageLoad(index: number) {
+    if (index !== activeIndexRef.current) return
+    const clamped = clampTransform(tfRef.current, getViewportBox(), getContentSize(index))
+    if (
+      clamped.scale !== tfRef.current.scale ||
+      clamped.x !== tfRef.current.x ||
+      clamped.y !== tfRef.current.y
+    ) {
+      applySlideTransform(clamped, false, index)
     }
   }
 
   const shown = entered && !closing
+  const stopPointerPropagation = (e: React.PointerEvent) => e.stopPropagation()
 
-  return (
-    <>
+  const overlay = (
+    <div
+      ref={viewportRef}
+      style={{
+        backgroundColor: `rgba(0, 0, 0, ${BACKDROP_ALPHA})`,
+        touchAction: "none",
+      }}
+      className={`fixed inset-0 z-50 overflow-hidden select-none transition-opacity duration-200 ${
+        shown ? "opacity-100" : "opacity-0"
+      } ${zoomedIn ? "cursor-move" : "cursor-zoom-in"}`}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={clearPointers}
+      onLostPointerCapture={clearPointers}
+      onContextMenu={native ? (e) => e.preventDefault() : undefined}
+      onWheel={(e) => {
+        const next = computeWheelZoom(
+          e.clientX,
+          e.clientY,
+          e.deltaY,
+          tfRef.current,
+          getViewportBox(),
+          getContentSize()
+        )
+        applySlideTransform(next, false)
+      }}
+      role="presentation"
+    >
+      {/* Horizontal multi-image track */}
       <div
-        className={`fixed inset-0 z-50 flex items-center justify-center bg-black/85 transition-opacity duration-200 ${
-          shown ? "opacity-100" : "opacity-0"
-        }`}
-        onClick={beginClose}
-        role="presentation"
+        ref={trackRef}
+        style={{ gap: `${SLIDE_GAP_PX}px` }}
+        className="flex h-full w-full will-change-transform"
       >
+        {items.map((item, idx) => (
+          <LightboxSlide
+            key={`${item.url}-${idx}`}
+            media={media}
+            item={item}
+            index={idx}
+            activeIndex={activeIndex}
+            blobCache={blobCacheRef.current}
+            setWrapRef={(i, el) => {
+              if (el) slideWrapRefs.current.set(i, el)
+              else slideWrapRefs.current.delete(i)
+            }}
+            setImgRef={(i, el) => {
+              if (el) slideImgRefs.current.set(i, el)
+              else slideImgRefs.current.delete(i)
+            }}
+            onImageLoad={handleSlideImageLoad}
+          />
+        ))}
+      </div>
+
+      {/* Top HUD: counter & close */}
+      <div
+        onPointerDown={stopPointerPropagation}
+        style={{
+          top: "calc(0.75rem + var(--safe-area-inset-top, env(safe-area-inset-top, 0px)))",
+          left: "calc(1rem + var(--safe-area-inset-left, env(safe-area-inset-left, 0px)))",
+          right: "calc(1rem + var(--safe-area-inset-right, env(safe-area-inset-right, 0px)))",
+        }}
+        className={`pointer-events-none absolute z-10 flex items-center justify-between transition-opacity duration-150 ${
+          hudVisible && shown ? "opacity-100" : "opacity-0"
+        }`}
+      >
+        {count > 1 ? (
+          <span className="pointer-events-auto rounded-full bg-black/45 px-3 py-1 text-xs font-medium text-white tabular-nums backdrop-blur-md">
+            {activeIndex + 1} / {count}
+          </span>
+        ) : (
+          <span />
+        )}
         <button
           type="button"
           aria-label={t("skbird.closeImage")}
           onClick={beginClose}
-          style={{
-            top: "calc(1rem + var(--safe-area-inset-top, env(safe-area-inset-top, 0px)))",
-            right: "calc(1rem + var(--safe-area-inset-right, env(safe-area-inset-right, 0px)))",
-          }}
-          className="absolute z-10 rounded-full bg-white/10 p-2 text-white transition-colors hover:bg-white/25"
+          className="pointer-events-auto rounded-full bg-black/45 p-2 text-white backdrop-blur-md transition-colors hover:bg-black/65"
         >
           <X className="size-5" />
         </button>
-        {/* 图片区：点击不关闭；桌面点击/滚轮缩放、拖拽平移，移动端双击/捏合/拖动，原生端长按弹出保存抽屉 */}
-        <div
-          ref={wrapRef}
-          onClick={(e) => e.stopPropagation()}
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerEnd}
-          onPointerCancel={onPointerEnd}
-          onContextMenu={native ? (e) => e.preventDefault() : undefined}
-          onWheel={(e) => {
-            const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15
-            zoomAt(e.clientX, e.clientY, tfRef.current.scale * factor, false)
-          }}
-          className={`flex h-[90%] w-[92%] items-center justify-center touch-none select-none ${
-            zoomedIn ? "cursor-move" : "cursor-zoom-in"
-          }`}
-          role="presentation"
-        >
-          <SkbirdImage
-            media={media}
-            t={t}
-            url={url}
-            alt={alt}
-            className={`max-h-full max-w-full object-contain transition-opacity duration-200 ${
-              shown ? "opacity-100" : "opacity-0"
-            }`}
-          />
-        </div>
       </div>
+
+      {/* Desktop prev / next buttons when multiple images exist */}
+      {count > 1 ? (
+        <>
+          {activeIndex > 0 ? (
+            <button
+              type="button"
+              aria-label={t("skbird.prevImage")}
+              onPointerDown={stopPointerPropagation}
+              onClick={() => goToIndex(activeIndex - 1)}
+              className={`absolute top-1/2 left-3 z-10 hidden -translate-y-1/2 rounded-full bg-black/45 p-2 text-white backdrop-blur-md transition-all hover:bg-black/65 md:inline-flex ${
+                hudVisible && shown ? "opacity-100" : "pointer-events-none opacity-0"
+              }`}
+            >
+              <ChevronLeft className="size-5" />
+            </button>
+          ) : null}
+          {activeIndex < count - 1 ? (
+            <button
+              type="button"
+              aria-label={t("skbird.nextImage")}
+              onPointerDown={stopPointerPropagation}
+              onClick={() => goToIndex(activeIndex + 1)}
+              className={`absolute top-1/2 right-3 z-10 hidden -translate-y-1/2 rounded-full bg-black/45 p-2 text-white backdrop-blur-md transition-all hover:bg-black/65 md:inline-flex ${
+                hudVisible && shown ? "opacity-100" : "pointer-events-none opacity-0"
+              }`}
+            >
+              <ChevronRight className="size-5" />
+            </button>
+          ) : null}
+        </>
+      ) : null}
+
+      {/* Bottom HUD: safe-area save button */}
+      <div
+        onPointerDown={stopPointerPropagation}
+        style={{
+          bottom: "calc(1rem + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)))",
+          left: "calc(1rem + var(--safe-area-inset-left, env(safe-area-inset-left, 0px)))",
+          right: "calc(1rem + var(--safe-area-inset-right, env(safe-area-inset-right, 0px)))",
+        }}
+        className={`pointer-events-none absolute z-10 flex items-center justify-end transition-opacity duration-150 ${
+          hudVisible && shown ? "opacity-100" : "opacity-0"
+        }`}
+      >
+        <button
+          type="button"
+          aria-label={t("skbird.saveImageTitle")}
+          disabled={saving}
+          onClick={() => void saveImage()}
+          className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full bg-black/45 px-3.5 py-2 text-xs font-medium text-white backdrop-blur-md transition-colors hover:bg-black/65 disabled:opacity-50"
+        >
+          <Download className="size-4" />
+          <span>{t("skbird.saveImageConfirm")}</span>
+        </button>
+      </div>
+    </div>
+  )
+
+  return (
+    <>
+      {typeof document !== "undefined" ? createPortal(overlay, document.body) : overlay}
       {native ? (
         <SaveSheet
           t={t}
@@ -418,10 +1067,7 @@ function SaveSheet({
  * 例外：HTTPS 直链（如微信头像 thirdwx.qlogo.cn）无 mixed content 问题，
  * 也不需 activation 头，直接用 <img> 加载。
  *
- * zoomable：点击打开全屏查看器。桌面端点击/滚轮以光标为焦点缩放、拖拽平移；
- * 移动端双击缩放、捏合缩放、单指拖动；点击空白处或 Esc 关闭。
- * 原生端（Capacitor）触屏长按图片弹出抽屉确认后保存到系统相册（Web 端用浏览器自带的长按菜单）。
- * zoomUrl 指定放大用的大图（未指定则复用当前 src，无额外请求）。
+ * zoomable：点击打开全屏查看器（支持单图或通过 onZoom 接入多图画廊）。
  */
 export function SkbirdImage({
   media,
@@ -431,6 +1077,7 @@ export function SkbirdImage({
   className,
   zoomable = false,
   zoomUrl,
+  onZoom,
 }: {
   media: SkbirdMediaAccess
   t: Translator<SkbirdDictionary>
@@ -439,6 +1086,7 @@ export function SkbirdImage({
   className?: string
   zoomable?: boolean
   zoomUrl?: string
+  onZoom?: (previewSrc: string) => void
 }) {
   const [src, setSrc] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
@@ -480,14 +1128,27 @@ export function SkbirdImage({
         alt={alt}
         draggable={false}
         className={`${className ?? ""} ${zoomable ? "cursor-zoom-in" : ""}`}
-        onClick={zoomable ? () => setZoomed(true) : undefined}
+        onClick={
+          zoomable
+            ? () => {
+                if (onZoom) onZoom(showSrc)
+                else setZoomed(true)
+              }
+            : undefined
+        }
       />
-      {zoomable && zoomed ? (
-        <Lightbox
+      {zoomable && !onZoom && zoomed ? (
+        <SkbirdImageLightbox
           media={media}
           t={t}
-          url={zoomUrl ?? url}
-          alt={alt}
+          items={[
+            {
+              url: zoomUrl ?? url,
+              previewSrc: showSrc,
+              initialSrc: zoomUrl ? undefined : showSrc,
+              alt,
+            },
+          ]}
           onClose={() => setZoomed(false)}
         />
       ) : null}
