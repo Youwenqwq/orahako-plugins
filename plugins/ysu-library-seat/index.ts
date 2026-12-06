@@ -33,11 +33,6 @@ export type {
   LibrarySeatWidgetProps,
 }
 
-type OverviewServiceWithRefresh = {
-  registerWidget: NonNullable<import("@orahako/academic-sdk").OverviewService["registerWidget"]>
-  onRefresh?: (handler: () => void | Promise<void>) => () => void
-}
-
 function createRefreshChannel() {
   let current: (() => Promise<void>) | null = null
   return {
@@ -58,8 +53,7 @@ export default definePlugin({
   inject: ["ui", "router", "i18n", "storage", "provider", "session"] as const,
   optionalInject: ["overview"] as const,
   apply(ctx) {
-    const { ui, router, i18n, storage, provider, session } = ctx
-    const overview = ctx.overview as OverviewServiceWithRefresh | undefined
+    const { ui, router, i18n, storage, provider, session, overview } = ctx
 
     i18n.register(librarySeatDictionary)
 

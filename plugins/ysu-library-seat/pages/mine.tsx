@@ -5,17 +5,18 @@ import type { DerivedComponentProps, SlotComponent } from "@orahako/sdk"
 import {
   Badge,
   Button,
-  Drawer,
-  DrawerContent,
-  DrawerDescription,
-  DrawerHeader,
-  DrawerTitle,
   Empty,
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
   GroupedList,
+  ResponsiveModal,
+  ResponsiveModalBody,
+  ResponsiveModalContent,
+  ResponsiveModalDescription,
+  ResponsiveModalHeader,
+  ResponsiveModalTitle,
   SettingsSection,
   Skeleton,
 } from "@orahako/ui-primitives"
@@ -352,22 +353,22 @@ export const LibraryMinePage: SlotComponent<LibraryMinePageProps> = (props) => {
         )}
       </SettingsSection>
 
-      {/* Expand duration Drawer */}
-      <Drawer
+      {/* Expand duration Modal */}
+      <ResponsiveModal
         open={expandTarget !== null}
         onOpenChange={(open) => {
           if (!open) setExpandTarget(null)
         }}
       >
         {expandTarget && (
-          <DrawerContent>
-            <DrawerHeader>
-              <DrawerTitle>{t("mine.expandDialogTitle")}</DrawerTitle>
-              <DrawerDescription>
+          <ResponsiveModalContent className="sm:max-w-md">
+            <ResponsiveModalHeader>
+              <ResponsiveModalTitle>{t("mine.expandDialogTitle")}</ResponsiveModalTitle>
+              <ResponsiveModalDescription>
                 {expandTarget.resv.resvDevInfoList[0]?.devName ?? `#${expandTarget.resv.resvId}`}
-              </DrawerDescription>
-            </DrawerHeader>
-            <div className="flex flex-col gap-2 px-4 pb-6">
+              </ResponsiveModalDescription>
+            </ResponsiveModalHeader>
+            <ResponsiveModalBody className="flex flex-col gap-2 pb-4">
               {expandTarget.durations.map((mins) => (
                 <Button
                   key={mins}
@@ -380,10 +381,10 @@ export const LibraryMinePage: SlotComponent<LibraryMinePageProps> = (props) => {
                   <CheckCircle2 className="size-4 text-muted-foreground" />
                 </Button>
               ))}
-            </div>
-          </DrawerContent>
+            </ResponsiveModalBody>
+          </ResponsiveModalContent>
         )}
-      </Drawer>
+      </ResponsiveModal>
     </div>
   )
 }

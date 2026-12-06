@@ -5,12 +5,6 @@ import type { DerivedComponentProps, SlotComponent } from "@orahako/sdk"
 import {
   Badge,
   Button,
-  Drawer,
-  DrawerContent,
-  DrawerDescription,
-  DrawerFooter,
-  DrawerHeader,
-  DrawerTitle,
   Empty,
   EmptyDescription,
   EmptyHeader,
@@ -18,6 +12,13 @@ import {
   EmptyTitle,
   GroupedList,
   Input,
+  ResponsiveModal,
+  ResponsiveModalBody,
+  ResponsiveModalContent,
+  ResponsiveModalDescription,
+  ResponsiveModalFooter,
+  ResponsiveModalHeader,
+  ResponsiveModalTitle,
   Skeleton,
   Spinner,
 } from "@orahako/ui-primitives"
@@ -524,19 +525,19 @@ export const LibraryRoomsPage: SlotComponent<LibraryRoomsPageProps> = (props) =>
         </GroupedList>
       )}
 
-      {/* Unified Study Room Filter + Time Drawer (single-level, no nested drawer) */}
-      <Drawer
+      {/* Unified Study Room Filter + Time Modal (single-level, no nested drawer) */}
+      <ResponsiveModal
         open={filterDrawerOpen}
         onOpenChange={(open) => {
           setFilterDrawerOpen(open)
           if (!open) setExpandedTimeField(null)
         }}
       >
-        <DrawerContent>
-          <DrawerHeader>
-            <DrawerTitle>{t("rooms.filterTitle")}</DrawerTitle>
-          </DrawerHeader>
-          <div className="flex max-h-[68dvh] flex-col gap-4 overflow-y-auto px-4 pb-2">
+        <ResponsiveModalContent className="sm:max-w-lg">
+          <ResponsiveModalHeader>
+            <ResponsiveModalTitle>{t("rooms.filterTitle")}</ResponsiveModalTitle>
+          </ResponsiveModalHeader>
+          <ResponsiveModalBody className="flex max-h-[68dvh] flex-col gap-4 overflow-y-auto">
             {/* Kind pills */}
             <div className="flex flex-col gap-1.5">
               <span className="text-xs text-muted-foreground">{t("rooms.kindLabel")}</span>
@@ -681,15 +682,15 @@ export const LibraryRoomsPage: SlotComponent<LibraryRoomsPageProps> = (props) =>
                 })}
               </div>
             )}
-          </div>
-          <DrawerFooter>
+          </ResponsiveModalBody>
+          <ResponsiveModalFooter>
             <Button onClick={() => setFilterDrawerOpen(false)}>{t("seats.confirmTimeBtn")}</Button>
-          </DrawerFooter>
-        </DrawerContent>
-      </Drawer>
+          </ResponsiveModalFooter>
+        </ResponsiveModalContent>
+      </ResponsiveModal>
 
-      {/* Study room booking Drawer */}
-      <Drawer
+      {/* Study room booking Modal */}
+      <ResponsiveModal
         open={bookingTarget !== null}
         onOpenChange={(open) => {
           if (!open) {
@@ -709,17 +710,18 @@ export const LibraryRoomsPage: SlotComponent<LibraryRoomsPageProps> = (props) =>
           const canSubmit = !submitting && totalCount >= minUser && totalCount <= maxUser
 
           return (
-            <DrawerContent>
-              <DrawerHeader>
-                <DrawerTitle>{t("rooms.confirmTitle")}</DrawerTitle>
-                <DrawerDescription>
+            <ResponsiveModalContent className="sm:max-w-lg">
+              <ResponsiveModalHeader>
+                <ResponsiveModalTitle>{t("rooms.confirmTitle")}</ResponsiveModalTitle>
+                <ResponsiveModalDescription>
                   {bookingTarget.room.labName} · {bookingTarget.room.devName}
-                </DrawerDescription>
-              </DrawerHeader>
-              <div
-                ref={bookingBodyRef}
-                className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-4 pb-2 text-sm"
-              >
+                </ResponsiveModalDescription>
+              </ResponsiveModalHeader>
+              <ResponsiveModalBody>
+                <div
+                  ref={bookingBodyRef}
+                  className="flex max-h-[60dvh] flex-col gap-3.5 overflow-y-auto text-sm"
+                >
                 <div className="flex items-center justify-between rounded-xl bg-muted/50 px-3 py-2.5">
                   <span className="text-xs text-muted-foreground">{t("seats.confirmTime")}</span>
                   <span className="font-mono text-xs font-medium text-foreground">
@@ -857,8 +859,9 @@ export const LibraryRoomsPage: SlotComponent<LibraryRoomsPageProps> = (props) =>
                     )}
                   </div>
                 )}
-              </div>
-              <DrawerFooter className="flex-row gap-2">
+                </div>
+              </ResponsiveModalBody>
+              <ResponsiveModalFooter drawerClassName="gap-2">
                 <Button
                   variant="outline"
                   className="shrink-0"
@@ -878,11 +881,11 @@ export const LibraryRoomsPage: SlotComponent<LibraryRoomsPageProps> = (props) =>
                       ? t("rooms.needMoreMembers", { count: missingCount })
                       : t("seats.submit")}
                 </Button>
-              </DrawerFooter>
-            </DrawerContent>
+              </ResponsiveModalFooter>
+            </ResponsiveModalContent>
           )
         })()}
-      </Drawer>
+      </ResponsiveModal>
     </div>
   )
 }

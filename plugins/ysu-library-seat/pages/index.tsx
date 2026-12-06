@@ -14,18 +14,19 @@ import { toast } from "sonner"
 import type { DerivedComponentProps, SlotComponent } from "@orahako/sdk"
 import {
   Button,
-  Drawer,
-  DrawerContent,
-  DrawerDescription,
-  DrawerFooter,
-  DrawerHeader,
-  DrawerTitle,
   Empty,
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
   Input,
+  ResponsiveModal,
+  ResponsiveModalBody,
+  ResponsiveModalContent,
+  ResponsiveModalDescription,
+  ResponsiveModalFooter,
+  ResponsiveModalHeader,
+  ResponsiveModalTitle,
   Skeleton,
   Spinner,
   Switch,
@@ -439,19 +440,19 @@ export const LibrarySeatsPage: SlotComponent<LibrarySeatsPageProps> = (props) =>
         </div>
       )}
 
-      {/* Unified Area + Time Drawer (single-level, no nested drawer scaling glitches) */}
-      <Drawer
+      {/* Unified Area + Time Modal (single-level, no nested drawer scaling glitches) */}
+      <ResponsiveModal
         open={areaDrawerOpen}
         onOpenChange={(open) => {
           setAreaDrawerOpen(open)
           if (!open) setExpandedTimeField(null)
         }}
       >
-        <DrawerContent>
-          <DrawerHeader>
-            <DrawerTitle>{t("seats.areaAndTimeTitle")}</DrawerTitle>
-          </DrawerHeader>
-          <div className="flex max-h-[68dvh] flex-col gap-4 overflow-y-auto px-4 pb-2">
+        <ResponsiveModalContent className="sm:max-w-lg">
+          <ResponsiveModalHeader>
+            <ResponsiveModalTitle>{t("seats.areaAndTimeTitle")}</ResponsiveModalTitle>
+          </ResponsiveModalHeader>
+          <ResponsiveModalBody className="flex max-h-[68dvh] flex-col gap-4 overflow-y-auto">
             {/* Floor pills */}
             <div className="flex flex-col gap-1.5">
               <span className="text-xs text-muted-foreground">{t("seats.floorLabel")}</span>
@@ -627,20 +628,20 @@ export const LibrarySeatsPage: SlotComponent<LibrarySeatsPageProps> = (props) =>
                 })}
               </div>
             )}
-          </div>
-          <DrawerFooter>
+          </ResponsiveModalBody>
+          <ResponsiveModalFooter>
             <Button onClick={() => setAreaDrawerOpen(false)}>{t("seats.confirmTimeBtn")}</Button>
-          </DrawerFooter>
-        </DrawerContent>
-      </Drawer>
+          </ResponsiveModalFooter>
+        </ResponsiveModalContent>
+      </ResponsiveModal>
 
-      {/* Filter Drawer */}
-      <Drawer open={filterDrawerOpen} onOpenChange={setFilterDrawerOpen}>
-        <DrawerContent>
-          <DrawerHeader>
-            <DrawerTitle>{t("seats.filterTitle")}</DrawerTitle>
-          </DrawerHeader>
-          <div className="flex flex-col gap-3 px-4 pb-6">
+      {/* Filter Modal */}
+      <ResponsiveModal open={filterDrawerOpen} onOpenChange={setFilterDrawerOpen}>
+        <ResponsiveModalContent className="sm:max-w-md">
+          <ResponsiveModalHeader>
+            <ResponsiveModalTitle>{t("seats.filterTitle")}</ResponsiveModalTitle>
+          </ResponsiveModalHeader>
+          <ResponsiveModalBody className="flex flex-col gap-3 pb-4">
             <div className="flex items-center justify-between rounded-xl bg-muted/40 px-4 py-3">
               <span className="text-sm text-foreground">{t("seats.onlyFree")}</span>
               <Switch checked={onlyFree} onCheckedChange={(v) => actions.setOnlyFree(v)} />
@@ -652,29 +653,29 @@ export const LibrarySeatsPage: SlotComponent<LibrarySeatsPageProps> = (props) =>
               </span>
               <Switch checked={onlyPower} onCheckedChange={(v) => actions.setOnlyPower(v)} />
             </div>
-          </div>
-        </DrawerContent>
-      </Drawer>
+          </ResponsiveModalBody>
+        </ResponsiveModalContent>
+      </ResponsiveModal>
 
-      {/* Seat booking confirmation Drawer */}
-      <Drawer
+      {/* Seat booking confirmation Modal */}
+      <ResponsiveModal
         open={bookingSeat !== null}
         onOpenChange={(open) => {
           if (!open) setBookingSeat(null)
         }}
       >
         {bookingSeat && (
-          <DrawerContent>
-            <DrawerHeader>
-              <DrawerTitle>{t("seats.confirmTitle")}</DrawerTitle>
-              <DrawerDescription>
+          <ResponsiveModalContent className="sm:max-w-md">
+            <ResponsiveModalHeader>
+              <ResponsiveModalTitle>{t("seats.confirmTitle")}</ResponsiveModalTitle>
+              <ResponsiveModalDescription>
                 {t("seats.confirmDesc", {
                   room: bookingSeat.roomName,
                   seat: bookingSeat.devName,
                 })}
-              </DrawerDescription>
-            </DrawerHeader>
-            <div className="flex flex-col gap-3 px-4 pb-2 text-sm">
+              </ResponsiveModalDescription>
+            </ResponsiveModalHeader>
+            <ResponsiveModalBody className="flex flex-col gap-3 text-sm">
               <div className="flex items-center justify-between rounded-xl bg-muted/50 px-3 py-2.5">
                 <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
                   <CalendarClock className="size-3.5" />
@@ -700,19 +701,19 @@ export const LibrarySeatsPage: SlotComponent<LibrarySeatsPageProps> = (props) =>
                   placeholder={t("seats.confirmNotePlaceholder")}
                 />
               </div>
-            </div>
-            <DrawerFooter>
+            </ResponsiveModalBody>
+            <ResponsiveModalFooter>
+              <Button variant="outline" onClick={() => setBookingSeat(null)}>
+                {t("seats.cancel")}
+              </Button>
               <Button disabled={submitting} onClick={() => void handleSubmitSeat()}>
                 {submitting && <Spinner data-icon="inline-start" />}
                 {submitting ? t("seats.submitting") : t("seats.submit")}
               </Button>
-              <Button variant="outline" onClick={() => setBookingSeat(null)}>
-                {t("seats.cancel")}
-              </Button>
-            </DrawerFooter>
-          </DrawerContent>
+            </ResponsiveModalFooter>
+          </ResponsiveModalContent>
         )}
-      </Drawer>
+      </ResponsiveModal>
     </div>
   )
 }
