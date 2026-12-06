@@ -659,7 +659,7 @@ export function Win98Window({
       {(headerActionsSlot || onRefresh) && (
         <div
           data-win98-toolbar="true"
-          className="w98-toolbar flex shrink-0 items-center gap-1.5 px-1.5 py-[3px] text-[11px] select-none"
+          className="w98-toolbar flex shrink-0 items-center gap-1 px-1 py-[2px] text-[11px] select-none"
           style={{
             borderTop: "1px solid var(--w98-shadow)",
             boxShadow: "inset 0 1px 0 var(--w98-hi)",
@@ -668,7 +668,7 @@ export function Win98Window({
           {/* Iconic Win98 rebar grip handle */}
           <span
             aria-hidden="true"
-            className="mr-0.5 inline-block h-[18px] w-[3px] shrink-0"
+            className="mr-0.5 inline-block h-[16px] w-[3px] shrink-0"
             style={{
               boxShadow: "inset 1px 1px 0 var(--w98-hi), inset -1px -1px 0 var(--w98-shadow)",
             }}
@@ -681,11 +681,17 @@ export function Win98Window({
               aria-label={labels.refresh}
               title={labels.refresh}
               onClick={handleRefresh}
-              className="w98-btn inline-flex h-[22px] shrink-0 items-center justify-center gap-1 px-2 text-[11px] leading-none disabled:opacity-60"
+              className="w98-toolbar-btn inline-flex shrink-0 disabled:cursor-default disabled:opacity-55"
             >
               <RefreshCw className={`size-3 shrink-0 ${refreshing ? "animate-spin" : ""}`} />
               <span>{labels.refresh}</span>
             </button>
+          )}
+          {onRefresh && headerActionsSlot && (
+            <span
+              aria-hidden="true"
+              className="w98-toolbar-sep mx-0.5 inline-block h-[16px] w-[2px] shrink-0 border-l border-[var(--w98-shadow)] border-r border-r-[var(--w98-hi)]"
+            />
           )}
           {headerActionsSlot && (
             <div

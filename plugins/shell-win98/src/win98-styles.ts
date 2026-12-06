@@ -185,40 +185,63 @@ html[data-orahako-shell="win98"] body {
   display: none;
 }
 
-/* Uniform 22px Win98 toolbar buttons for page-contributed header actions.
+.w98-toolbar:not(:has([data-win98-window-refresh])) .w98-toolbar-sep,
+.w98-toolbar:not(:has([data-win98-window-actions] *)) .w98-toolbar-sep {
+  display: none;
+}
+
+/* Classic Win98 Rebar / Flat Toolbar (TBSTYLE_FLAT) buttons:
+   borderless at rest, crisp 1px raised bevel on hover, 1px sunken when pressed.
    Avoid overriding display with !important so responsive classes like md:hidden still work. */
+.w98-toolbar-btn,
 [data-win98-window-actions="true"] button,
 [data-win98-window-actions="true"] [data-slot="button"] {
   align-items: center !important;
   justify-content: center !important;
   gap: 4px !important;
   height: 22px !important;
-  min-width: 24px !important;
-  padding: 0 7px !important;
+  min-width: 22px !important;
+  padding: 0 6px !important;
   border-radius: 0 !important;
   border: 0 !important;
-  background: var(--w98-face) !important;
+  background: transparent !important;
   color: #000000 !important;
   font-family: var(--w98-font) !important;
   font-size: 11px !important;
   line-height: 1 !important;
+  cursor: pointer;
+  user-select: none;
+  box-shadow: none !important;
+}
+
+.w98-toolbar-btn:hover:not(:disabled),
+[data-win98-window-actions="true"] button:hover:not(:disabled),
+[data-win98-window-actions="true"] [data-slot="button"]:hover:not(:disabled) {
+  background: var(--w98-face) !important;
   box-shadow:
     inset 1px 1px 0 var(--w98-hi),
-    inset -1px -1px 0 var(--w98-dark),
-    inset 2px 2px 0 var(--w98-light),
-    inset -2px -2px 0 var(--w98-shadow) !important;
+    inset -1px -1px 0 var(--w98-shadow) !important;
 }
 
+.w98-toolbar-btn:active:not(:disabled),
 [data-win98-window-actions="true"] button:active:not(:disabled),
-[data-win98-window-actions="true"] [data-slot="button"]:active:not(:disabled) {
-  background: var(--w98-light) !important;
+[data-win98-window-actions="true"] [data-slot="button"]:active:not(:disabled),
+[data-win98-window-actions="true"] button[aria-expanded="true"],
+[data-win98-window-actions="true"] [data-slot="button"][aria-expanded="true"] {
+  background: var(--w98-face) !important;
   box-shadow:
-    inset 1px 1px 0 var(--w98-dark),
-    inset -1px -1px 0 var(--w98-hi),
-    inset 2px 2px 0 var(--w98-shadow),
-    inset -2px -2px 0 var(--w98-light) !important;
+    inset 1px 1px 0 var(--w98-shadow),
+    inset -1px -1px 0 var(--w98-hi) !important;
 }
 
+.w98-toolbar-btn:focus-visible,
+[data-win98-window-actions="true"] button:focus-visible,
+[data-win98-window-actions="true"] [data-slot="button"]:focus-visible {
+  outline: 1px dotted #000000;
+  outline-offset: -3px;
+}
+
+.w98-toolbar-btn svg,
 [data-win98-window-actions="true"] svg {
   width: 12px !important;
   height: 12px !important;
