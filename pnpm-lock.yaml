@@ -167,14 +167,14 @@ importers:
   .:
     dependencies:
       '@orahako/academic-sdk':
-        specifier: ^0.1.5
-        version: 0.1.5(@cordisjs/core@3.18.1)(react@19.3.1)
+        specifier: ^0.3.1
+        version: 0.3.1(react@19.3.1)
       '@orahako/sdk':
-        specifier: ^0.1.5
-        version: 0.1.5(@cordisjs/core@3.18.1)(react@19.3.1)
+        specifier: ^0.3.1
+        version: 0.3.1(react@19.3.1)
       '@orahako/ui-primitives':
-        specifier: ^0.1.5
-        version: 0.1.5(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sonner@2.0.8(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))
+        specifier: ^0.3.1
+        version: 0.3.1(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sonner@2.0.8(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))
       html5-qrcode:
         specifier: ^2.3.8
         version: 2.3.8
@@ -195,8 +195,8 @@ importers:
         version: 5.1.0(@types/react@19.3.3)(react@19.3.1)
     devDependencies:
       '@orahako/cli':
-        specifier: ^0.1.5
-        version: 0.1.5(@cordisjs/core@3.18.1)(react@19.3.1)
+        specifier: ^0.3.1
+        version: 0.3.1(react@19.3.1)
       '@types/leaflet':
         specifier: ^1.9.22
         version: 1.9.22
@@ -225,11 +225,8 @@ packages:
     resolution: {integrity: sha512-U4+70Pc5ZS9osnCBCE5Jha/ciHM+Yp+CNMNC/7HvYbNRk1Ldd+f7qO65W5qfhu/TCv+/ozljlXXe9Nj8419DMA==}
     engines: {node: '>=10'}
 
-  '@capacitor/core@8.6.2':
-    resolution: {integrity: sha512-UEb9crRuqEAe2Iu2eGOEuQ8rLQxpwg7ZZIpl17UJoytEpnV1e4oXXW0K7yYS2NsCOGmJjyLeKjNlgG7tkAoX8g==}
-
-  '@cordisjs/core@3.18.1':
-    resolution: {integrity: sha512-yRuATOamFxeD1ztE2L3o1SaHuT2zw5DTXijQYxt9azVNeILbvtomfGG6sLZegrynJO9XZbNvXbOlQ7LBJDOlAg==}
+  '@capacitor/core@9.1.0':
+    resolution: {integrity: sha512-vX7+XBqmgvg3y2ouMonbKV22lix8+L0kVMKzKL/Hb/UZ+iM9Nsku3UuTc/acin2G2StFMD9Q38qWkFhCfn67cw==}
 
   '@emnapi/core@2.0.0-beta.2':
     resolution: {integrity: sha512-MzCVoWtcg4Pm2B3je5mMvYMvj3MmBKw+fU7vbsJc9/iT8ip6/eYIHo/Dsm/mr+wsHB6SEyJDuxB09Yy6r/8+4A==}
@@ -434,25 +431,23 @@ packages:
       '@emnapi/core': ^1.7.1 || 2.0.0-beta.2
       '@emnapi/runtime': ^1.7.1 || 2.0.0-beta.2
 
-  '@orahako/academic-sdk@0.1.5':
-    resolution: {integrity: sha512-I+rZDcla205B9/DqKbAh7KJypt92M7rnr2aBIyf28FUfCa8ziwxWyydnW1CImFUsh9OOLO5zPA0zWeJDAVCvoQ==}
+  '@orahako/academic-sdk@0.3.1':
+    resolution: {integrity: sha512-iPQ8y5Fxl4AWkLyi76Ny+xBELgjaIbqEzFRFYYZ3HXYmtFHHcfQ2Iry5IytQD0WKNRTQZpAm5IR6Znv+SGSO5A==}
     peerDependencies:
-      '@cordisjs/core': ^3.18.1
       react: ^19.2.0
 
-  '@orahako/cli@0.1.5':
-    resolution: {integrity: sha512-yK3Sg59+xPmIx8QxvQ1F71I5lNpIFVO6pmWK0fHVcSOD585QLRXrDFu1lesgQm6mg1Dkm6mDPXjMewl3zQH4UA==}
+  '@orahako/cli@0.3.1':
+    resolution: {integrity: sha512-EmX8lqmWqIDoh/fG6pw17C5TQihoTnyXR2izfFPC7Q9UbKE9n7u8bAGTXoIilYNK+9iUNaPNCYKi1IaVqTF6rg==}
     engines: {node: '>=20'}
     hasBin: true
 
-  '@orahako/sdk@0.1.5':
-    resolution: {integrity: sha512-WcDjYeN+ZJ+CuVoqvvIKzE/1UNBZqxVK7yetdVCXe68SJfruvK3x9IsksJluCBBRW7BXW52f+nuJFtzzDr/e7w==}
+  '@orahako/sdk@0.3.1':
+    resolution: {integrity: sha512-d4BX/3hstd4Zn/z6e2Cskvt/5EC+86Ccg1djCdjX5exvsZQuYT/yDtLqQwpXu/1F4AGy2Puyerax7YoOqPi1ZA==}
     peerDependencies:
-      '@cordisjs/core': ^3.18.1
       react: ^19.2.0
 
-  '@orahako/ui-primitives@0.1.5':
-    resolution: {integrity: sha512-lJg8bhpMucKRLNYkcV1I3Yh34/tQJ8BYNMeSqhMErsIxrSONRPJykoz+bAFt+WiAdDQchOofcY77a3fQc1GkJA==}
+  '@orahako/ui-primitives@0.3.1':
+    resolution: {integrity: sha512-GfyuayGzwrd0DYZmiReLXvH/nWGIfHnBmzCaWb6ylKeZmixAToon6Z/61j9qEGZ/2RJLwPQCpiLhx2K1X2mNdg==}
     peerDependencies:
       react: ^19.0.0
       react-dom: ^19.0.0
@@ -1549,9 +1544,6 @@ packages:
   convert-source-map@2.0.0:
     resolution: {integrity: sha512-Kvp459HrV2FEJ1CAsi1Ku+MY3kasH19TFykTz2xWmMeq6bk2NU3XXvfJ+Q61m0xktWwt+1HSYf3JZsTms3aRJg==}
 
-  cosmokit@1.8.1:
-    resolution: {integrity: sha512-PDBv4l90xZKrUsZ0vtoycgZpO/j4iFsqJXrAxsyBDsnQRI7ZMJXIjgDJsKNjd5L8jnVnnlrDCdhkFbTncgCVjQ==}
-
   csstype@3.2.4:
     resolution: {integrity: sha512-PoKaoPzQapnEoqUSnHx1u6W6ku8CVEgKsnpmmzU3m1nwkidpPBQ8V/Zq2+bWNrsOKoKLwTGdbx6xF7BXP1zLVQ==}
 
@@ -1698,6 +1690,15 @@ packages:
       '@types/react':
         optional: true
 
+  lucide-react@1.88.0:
+    resolution: {integrity: sha512-kXYtoW6WrOopqyMdqOogyUb1LgTQp2RkXtvq3OyQz2owX895fkxaVwQO/eS63ToBCqrUa/BXyd4XM47dzLVs5Q==}
+    peerDependencies:
+      '@types/react': '*'
+      react: ^16.5.1 || ^17.0.0 || ^18.0.0 || ^19.0.0
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
+
   magic-string@0.30.21:
     resolution: {integrity: sha512-vd2F4YUyEXKGcLHoq+TEyCjxueSeHnFxyyjNp80yg0XV4vUhnDer/lvvlqM/arB5bXQN5K2/3oinyCRyx8T2CQ==}
 
@@ -1823,8 +1824,8 @@ packages:
   std-env@4.3.0:
     resolution: {integrity: sha512-OtU/EgQ1kIm5KwqQpBC6ZEMXrZRui11w8zgfTWp8cdO9B8OaPsbA8bTHO2P+HNo1VlUTGMVBwPhydu6poeXiag==}
 
-  tailwind-merge@3.7.1:
-    resolution: {integrity: sha512-v7y4BV4FUlO8exj/4M5UXKeoowDiuugVUg3tkMNIyOUCOHy5xp8+5aWQeXCtZ2491sUV1YPsVeM9EveZ6/xuZQ==}
+  tailwind-merge@3.7.3:
+    resolution: {integrity: sha512-mso1nJGehpi+6B8vjy21KqSBRiH07O2gTohSaf7TjbNTYRtT8CHqKJ+6IykDEhfE8e1UpKX7Cx5WjL3QI7jbrQ==}
 
   tailwindcss@4.3.5:
     resolution: {integrity: sha512-FcQk9BuffmEHJP2G0XmB2SplU1aLTI7j07Kunk+U74Ny+XiWOtzXz9aujFZ/avntw1e2cOv/3PkgzflQ7gX2vQ==}
@@ -1999,13 +2000,9 @@ snapshots:
 
   '@alloc/quick-lru@5.3.0': {}
 
-  '@capacitor/core@8.6.2':
+  '@capacitor/core@9.1.0':
     dependencies:
       tslib: 2.9.1
-
-  '@cordisjs/core@3.18.1':
-    dependencies:
-      cosmokit: 1.8.1
 
   '@emnapi/core@2.0.0-beta.2':
     dependencies:
@@ -2144,15 +2141,14 @@ snapshots:
       '@tybys/wasm-util': 0.10.4
     optional: true
 
-  '@orahako/academic-sdk@0.1.5(@cordisjs/core@3.18.1)(react@19.3.1)':
+  '@orahako/academic-sdk@0.3.1(react@19.3.1)':
     dependencies:
-      '@cordisjs/core': 3.18.1
-      '@orahako/sdk': 0.1.5(@cordisjs/core@3.18.1)(react@19.3.1)
+      '@orahako/sdk': 0.3.1(react@19.3.1)
       react: 19.3.1
 
-  '@orahako/cli@0.1.5(@cordisjs/core@3.18.1)(react@19.3.1)':
+  '@orahako/cli@0.3.1(react@19.3.1)':
     dependencies:
-      '@orahako/sdk': 0.1.5(@cordisjs/core@3.18.1)(react@19.3.1)
+      '@orahako/sdk': 0.3.1(react@19.3.1)
       '@tailwindcss/postcss': 4.3.5
       esbuild: 0.28.2
       fflate: 0.8.3
@@ -2160,26 +2156,24 @@ snapshots:
       tailwindcss: 4.3.5
       tw-animate-css: 1.4.0
     transitivePeerDependencies:
-      - '@cordisjs/core'
       - react
 
-  '@orahako/sdk@0.1.5(@cordisjs/core@3.18.1)(react@19.3.1)':
+  '@orahako/sdk@0.3.1(react@19.3.1)':
     dependencies:
-      '@capacitor/core': 8.6.2
-      '@cordisjs/core': 3.18.1
+      '@capacitor/core': 9.1.0
       react: 19.3.1
       semver: 7.8.6
 
-  '@orahako/ui-primitives@0.1.5(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sonner@2.0.8(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))':
+  '@orahako/ui-primitives@0.3.1(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sonner@2.0.8(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))':
     dependencies:
       class-variance-authority: 0.7.1
       clsx: 2.1.1
-      lucide-react: 1.72.0(@types/react@19.3.3)(react@19.3.1)
+      lucide-react: 1.88.0(@types/react@19.3.3)(react@19.3.1)
       radix-ui: 1.8.1(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
       sonner: 2.0.8(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      tailwind-merge: 3.7.1
+      tailwind-merge: 3.7.3
       vaul: 1.1.2(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
     transitivePeerDependencies:
       - '@types/react'
@@ -3213,8 +3207,6 @@ snapshots:
 
   convert-source-map@2.0.0: {}
 
-  cosmokit@1.8.1: {}
-
   csstype@3.2.4: {}
 
   detect-libc@2.1.2: {}
@@ -3332,6 +3324,12 @@ snapshots:
       lightningcss-win32-x64-msvc: 1.33.0
 
   lucide-react@1.72.0(@types/react@19.3.3)(react@19.3.1):
+    dependencies:
+      react: 19.3.1
+    optionalDependencies:
+      '@types/react': 19.3.3
+
+  lucide-react@1.88.0(@types/react@19.3.3)(react@19.3.1):
     dependencies:
       react: 19.3.1
     optionalDependencies:
@@ -3507,7 +3505,7 @@ snapshots:
 
   std-env@4.3.0: {}
 
-  tailwind-merge@3.7.1: {}
+  tailwind-merge@3.7.3: {}
 
   tailwindcss@4.3.5: {}
 
