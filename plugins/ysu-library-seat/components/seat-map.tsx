@@ -7,15 +7,21 @@ import {
   clamp,
   clampTranslation,
   computeFittedStageSize,
+  computePinchTransform,
   computeWheelZoomScale,
   computeZoomAtPoint,
+  createDragStart,
+  createPinchStart,
   DEFAULT_IMAGE_RATIO,
   DEFAULT_TRANSFORM,
   DRAG_THRESHOLD_PX,
-  MAX_SCALE,
+  MIN_SCALE,
   resolveActiveImageRatio,
   shouldCaptureDragPointer,
+  type DragStartState,
   type MeasuredImageState,
+  type PinchStartState,
+  type Point,
   type TransformState,
 } from "./seat-map-gesture"
 
@@ -106,50 +112,54 @@ export function SeatMapCanvas(props: SeatMapCanvasProps) {
   const gesturesDisabledRef = useRef(gesturesDisabled)
   gesturesDisabledRef.current = gesturesDisabled
 
-  const pointersRef = useRef<Map<number, { x: number; y: number }>>(new Map())
+  const pointersRef = useRef<Map<number, { x: number; y: number; pointerType: string }>>(new Map())
   const capturedPointersRef = useRef<Set<number>>(new Set())
-  const dragStartRef = useRef<{
-    x: number
-    y: number
-    tx: number
-    ty: number
-    moved: boolean
-  } | null>(null)
-  const pinchStartRef = useRef<{
-    dist: number
-    midX: number
-    midY: number
-    scale: number
-    tx: number
-    ty: number
-  } | null>(null)
+  const dragStartRef = useRef<DragStartState | null>(null)
+  const pinchStartRef = useRef<PinchStartState | null>(null)
   const lastTapRef = useRef<{ time: number; x: number; y: number } | null>(null)
   const suppressClickRef = useRef(false)
 
-  const clearPointers = useCallback(() => {
+  const commitTransform = useCallback((next: TransformState, smooth = false) => {
+    transformRef.current = next
+    setAnimating(smooth)
+    setTransform(next)
+  }, [])
+
+  const releasePointerCaptureSafely = useCallback((pointerId: number) => {
     const vp = viewportRef.current
-    if (vp && typeof vp.releasePointerCapture === "function") {
-      for (const pointerId of capturedPointersRef.current) {
-        try {
-          if (typeof vp.hasPointerCapture !== "function" || vp.hasPointerCapture(pointerId)) {
-            vp.releasePointerCapture(pointerId)
-          }
-        } catch {
-          // Ignore release failures on synthetic or already-released pointers.
+    if (
+      vp &&
+      capturedPointersRef.current.has(pointerId) &&
+      typeof vp.releasePointerCapture === "function"
+    ) {
+      try {
+        if (typeof vp.hasPointerCapture !== "function" || vp.hasPointerCapture(pointerId)) {
+          vp.releasePointerCapture(pointerId)
         }
+      } catch {
+        // Ignore release failures on synthetic or already-released pointers.
       }
+    }
+    capturedPointersRef.current.delete(pointerId)
+  }, [])
+
+  const clearPointers = useCallback(() => {
+    for (const pointerId of [...capturedPointersRef.current]) {
+      releasePointerCaptureSafely(pointerId)
     }
     capturedPointersRef.current.clear()
     pointersRef.current.clear()
     dragStartRef.current = null
     pinchStartRef.current = null
     suppressClickRef.current = false
-  }, [])
+  }, [releasePointerCaptureSafely])
 
-  const resetView = useCallback((smooth = true) => {
-    setAnimating(smooth)
-    setTransform(DEFAULT_TRANSFORM)
-  }, [])
+  const resetView = useCallback(
+    (smooth = true) => {
+      commitTransform(DEFAULT_TRANSFORM, smooth)
+    },
+    [commitTransform]
+  )
 
   const syncImageRatio = useCallback(
     (img: HTMLImageElement | null) => {
@@ -168,9 +178,9 @@ export function SeatMapCanvas(props: SeatMapCanvasProps) {
 
   useEffect(() => {
     setSelectedSeat(null)
-    setTransform(DEFAULT_TRANSFORM)
+    commitTransform(DEFAULT_TRANSFORM, false)
     clearPointers()
-  }, [clearPointers, roomName])
+  }, [clearPointers, commitTransform, roomName])
 
   // Sync cached / data-URI image dimensions immediately on mount or portal remount
   // so an early `onLoad` can never be overwritten by a reset effect.
@@ -188,9 +198,16 @@ export function SeatMapCanvas(props: SeatMapCanvasProps) {
       if (viewportEl.clientWidth > 0 && viewportEl.clientHeight > 0) {
         const nextSize = { width: viewportEl.clientWidth, height: viewportEl.clientHeight }
         setViewportSize(nextSize)
-        setTransform((prev) =>
-          prev.scale > 1 ? clampTranslation(nextSize, prev.scale, prev.x, prev.y) : prev
-        )
+        if (transformRef.current.scale > MIN_SCALE) {
+          const clamped = clampTranslation(
+            nextSize,
+            transformRef.current.scale,
+            transformRef.current.x,
+            transformRef.current.y
+          )
+          transformRef.current = clamped
+          setTransform(clamped)
+        }
       }
     }
     syncSize()
@@ -267,10 +284,9 @@ export function SeatMapCanvas(props: SeatMapCanvasProps) {
         clientX,
         clientY
       )
-      setAnimating(smooth)
-      setTransform(next)
+      commitTransform(next, smooth)
     },
-    []
+    [commitTransform]
   )
 
   // Native non-passive wheel listener bound to the active viewport node so desktop zoom
@@ -301,112 +317,173 @@ export function SeatMapCanvas(props: SeatMapCanvasProps) {
     }
   }
 
+  const removePointer = useCallback(
+    (pointerId: number, treatAsDrag = false): { endedAll: boolean; wasDrag: boolean } => {
+      const hadPointer = pointersRef.current.delete(pointerId)
+      releasePointerCaptureSafely(pointerId)
+      if (!hadPointer) {
+        return { endedAll: false, wasDrag: false }
+      }
+      if (pointersRef.current.size === 1) {
+        // Transition smoothly from 2-finger pinch to 1-finger pan without dropping the gesture
+        if (pinchStartRef.current) {
+          const [remaining] = [...pointersRef.current.values()]
+          if (remaining) {
+            dragStartRef.current = createDragStart(remaining, transformRef.current, true)
+          }
+          pinchStartRef.current = null
+          suppressClickRef.current = true
+        }
+        return { endedAll: false, wasDrag: false }
+      }
+      if (pointersRef.current.size < 2) {
+        pinchStartRef.current = null
+      }
+      if (pointersRef.current.size === 0) {
+        const wasDrag = treatAsDrag || (dragStartRef.current?.moved ?? false)
+        dragStartRef.current = null
+        return { endedAll: true, wasDrag }
+      }
+      return { endedAll: false, wasDrag: false }
+    },
+    [releasePointerCaptureSafely]
+  )
+
+  // Window-level safety net so touches/clicks released outside the viewport never leave ghost pointers
+  useEffect(() => {
+    if (typeof window === "undefined") return
+    const onWindowPointerEnd = (e: PointerEvent) => {
+      if (!pointersRef.current.has(e.pointerId)) return
+      const { endedAll } = removePointer(e.pointerId, true)
+      if (endedAll) {
+        setTimeout(() => {
+          suppressClickRef.current = false
+        }, 0)
+      }
+    }
+    const onWindowTouchEnd = (e: TouchEvent) => {
+      if (e.touches.length > 0) return
+      let removedTouch = false
+      for (const [pid, info] of [...pointersRef.current.entries()]) {
+        if (info.pointerType !== "mouse") {
+          removePointer(pid, true)
+          removedTouch = true
+        }
+      }
+      if (removedTouch && pointersRef.current.size === 0) {
+        setTimeout(() => {
+          suppressClickRef.current = false
+        }, 0)
+      }
+    }
+    window.addEventListener("pointerup", onWindowPointerEnd)
+    window.addEventListener("pointercancel", onWindowPointerEnd)
+    window.addEventListener("touchend", onWindowTouchEnd, { passive: true })
+    window.addEventListener("touchcancel", onWindowTouchEnd, { passive: true })
+    return () => {
+      window.removeEventListener("pointerup", onWindowPointerEnd)
+      window.removeEventListener("pointercancel", onWindowPointerEnd)
+      window.removeEventListener("touchend", onWindowTouchEnd)
+      window.removeEventListener("touchcancel", onWindowTouchEnd)
+    }
+  }, [removePointer])
+
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (gesturesDisabled) return
     if (e.pointerType === "mouse" && e.button !== 0) return
     // Do NOT call setPointerCapture on initial pointerdown: capturing on the parent
-    // container redirects desktop mouse pointerup/mouseup away from child seat buttons
-    // and suppresses their click events. Capture only once a drag/pinch actually starts.
+    // container redirects pointerup/mouseup away from child seat buttons and suppresses
+    // their click events. On touch, implicit capture + touch-none handles tracking without
+    // triggering WebView/Safari lostpointercapture drops.
     setAnimating(false)
     if (e.pointerType === "mouse") {
       // A mouse only ever has one active pointer; purge any stale pointer state first.
+      for (const pid of [...capturedPointersRef.current]) {
+        releasePointerCaptureSafely(pid)
+      }
       pointersRef.current.clear()
-      capturedPointersRef.current.clear()
     } else if (pointersRef.current.size >= 2 && !pointersRef.current.has(e.pointerId)) {
-      // Guard against stale ghost pointers blocking gesture recognition.
-      pointersRef.current.clear()
-      capturedPointersRef.current.clear()
+      // Ignore extra fingers (e.g. accidental palm edge) instead of breaking an active pinch.
+      return
     }
-    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    pointersRef.current.set(e.pointerId, {
+      x: e.clientX,
+      y: e.clientY,
+      pointerType: e.pointerType,
+    })
     const pts = [...pointersRef.current.values()]
     if (pts.length === 1) {
-      dragStartRef.current = {
-        x: e.clientX,
-        y: e.clientY,
-        tx: transformRef.current.x,
-        ty: transformRef.current.y,
-        moved: false,
-      }
+      dragStartRef.current = createDragStart(
+        { x: e.clientX, y: e.clientY },
+        transformRef.current,
+        false
+      )
       pinchStartRef.current = null
+      suppressClickRef.current = false
     } else if (pts.length === 2) {
-      for (const pid of pointersRef.current.keys()) {
-        capturePointerSafely(pid)
+      const [p1, p2] = pts
+      if (p1 && p2) {
+        pinchStartRef.current = createPinchStart(p1, p2, transformRef.current)
+        dragStartRef.current = null
+        suppressClickRef.current = true
       }
-      const [p1, p2] = pts as [{ x: number; y: number }, { x: number; y: number }]
-      const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y)
-      pinchStartRef.current = {
-        dist: Math.max(dist, 1),
-        midX: (p1.x + p2.x) / 2,
-        midY: (p1.y + p2.y) / 2,
-        scale: transformRef.current.scale,
-        tx: transformRef.current.x,
-        ty: transformRef.current.y,
-      }
-      dragStartRef.current = null
-      suppressClickRef.current = true
     }
   }
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!pointersRef.current.has(e.pointerId)) return
+    const existing = pointersRef.current.get(e.pointerId)
+    if (!existing) return
     if (e.pointerType === "mouse" && e.buttons === 0) {
       clearPointers()
       return
     }
-    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    existing.x = e.clientX
+    existing.y = e.clientY
     const pts = [...pointersRef.current.values()]
 
     if (pts.length === 2 && pinchStartRef.current) {
-      const [p1, p2] = pts as [{ x: number; y: number }, { x: number; y: number }]
+      const [p1, p2] = pts
       const vp = viewportRef.current
-      if (!vp) return
-      const rect = vp.getBoundingClientRect()
-      const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y)
-      const midX = (p1.x + p2.x) / 2
-      const midY = (p1.y + p2.y) / 2
-      const start = pinchStartRef.current
-      const nextScale = clamp(start.scale * (dist / start.dist), 1, MAX_SCALE)
-      const ratio = nextScale / start.scale
-      const startCx = start.midX - (rect.left + rect.width / 2)
-      const startCy = start.midY - (rect.top + rect.height / 2)
-      const curCx = midX - (rect.left + rect.width / 2)
-      const curCy = midY - (rect.top + rect.height / 2)
-      const nextX = curCx - (startCx - start.tx) * ratio
-      const nextY = curCy - (startCy - start.ty) * ratio
-      setTransform(clampViewportTranslation(nextScale, nextX, nextY))
+      if (!vp || !p1 || !p2) return
+      const next = computePinchTransform(
+        pinchStartRef.current,
+        p1,
+        p2,
+        vp.getBoundingClientRect()
+      )
+      commitTransform(next, false)
       return
     }
 
     if (pts.length === 1 && dragStartRef.current) {
-      const dx = e.clientX - dragStartRef.current.x
-      const dy = e.clientY - dragStartRef.current.y
+      const drag = dragStartRef.current
+      const dx = e.clientX - drag.x
+      const dy = e.clientY - drag.y
       const dist = Math.hypot(dx, dy)
-      if (dist > DRAG_THRESHOLD_PX) {
-        dragStartRef.current.moved = true
+      if (!drag.moved && dist > DRAG_THRESHOLD_PX) {
+        drag.moved = true
         suppressClickRef.current = true
       }
-      if (shouldCaptureDragPointer(dist, transformRef.current.scale)) {
-        capturePointerSafely(e.pointerId)
-        setTransform(
-          clampViewportTranslation(
-            transformRef.current.scale,
-            dragStartRef.current.tx + dx,
-            dragStartRef.current.ty + dy
-          )
-        )
+      const canPan =
+        transformRef.current.scale > MIN_SCALE &&
+        (drag.moved || shouldCaptureDragPointer(dist, transformRef.current.scale))
+      if (canPan) {
+        if (e.pointerType === "mouse") {
+          capturePointerSafely(e.pointerId)
+        }
+        const rawX = drag.tx + dx
+        const rawY = drag.ty + dy
+        const next = clampViewportTranslation(transformRef.current.scale, rawX, rawY)
+        if (next.x !== rawX) drag.tx = next.x - dx
+        if (next.y !== rawY) drag.ty = next.y - dy
+        commitTransform(next, false)
       }
     }
   }
 
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    pointersRef.current.delete(e.pointerId)
-    capturedPointersRef.current.delete(e.pointerId)
-    if (pointersRef.current.size < 2) {
-      pinchStartRef.current = null
-    }
-    if (pointersRef.current.size === 0) {
-      const wasDrag = dragStartRef.current?.moved ?? false
-      dragStartRef.current = null
+    const { endedAll, wasDrag } = removePointer(e.pointerId, false)
+    if (endedAll) {
       const clickedSeatButton =
         e.target instanceof Element && e.target.closest("button[data-seat-dot]") !== null
       if (!wasDrag && !clickedSeatButton) {
@@ -434,12 +511,23 @@ export function SeatMapCanvas(props: SeatMapCanvasProps) {
     }
   }
 
-  const handleLostPointerCapture = () => {
-    // Only clear on unexpected capture loss (e.g. drawer/WebView interruption); after a normal
-    // pointerup, `pointersRef` and `capturedPointersRef` are already empty and `suppressClickRef`
-    // must remain intact until the deferred post-click reset fires.
-    if (pointersRef.current.size > 0 || capturedPointersRef.current.size > 0) {
-      clearPointers()
+  const handlePointerCancel = (e: React.PointerEvent<HTMLDivElement>) => {
+    const { endedAll } = removePointer(e.pointerId, true)
+    if (endedAll) {
+      setTimeout(() => {
+        suppressClickRef.current = false
+      }, 0)
+    }
+  }
+
+  const handleLostPointerCapture = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (pointersRef.current.has(e.pointerId) || capturedPointersRef.current.has(e.pointerId)) {
+      const { endedAll } = removePointer(e.pointerId, true)
+      if (endedAll) {
+        setTimeout(() => {
+          suppressClickRef.current = false
+        }, 0)
+      }
     }
   }
 
@@ -462,7 +550,7 @@ export function SeatMapCanvas(props: SeatMapCanvasProps) {
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
-        onPointerCancel={clearPointers}
+        onPointerCancel={handlePointerCancel}
         onLostPointerCapture={handleLostPointerCapture}
         onClick={() => {
           if (!suppressClickRef.current) setSelectedSeat(null)
@@ -494,10 +582,10 @@ export function SeatMapCanvas(props: SeatMapCanvasProps) {
                   : "none",
                 transformOrigin: "center center",
               }}
-              className={`${stageSize ? "shrink-0" : "w-full max-w-4xl px-3"} will-change-transform`}
+              className={`${stageSize ? "shrink-0" : "w-full max-w-4xl px-3"} touch-none will-change-transform`}
             >
               <div
-                className={`relative overflow-hidden rounded-xl ${
+                className={`relative touch-none overflow-hidden rounded-xl ${
                   stageSize ? "h-full w-full" : "w-full"
                 } ${mapImageUrl ? "" : "aspect-[16/10] bg-muted/25"}`}
               >
@@ -515,7 +603,7 @@ export function SeatMapCanvas(props: SeatMapCanvasProps) {
                           : { url: mapImageUrl, ratio: DEFAULT_IMAGE_RATIO }
                       )
                     }}
-                    className={`block select-none dark:brightness-90 dark:contrast-105 ${
+                    className={`block touch-none select-none dark:brightness-90 dark:contrast-105 ${
                       stageSize ? "h-full w-full" : "h-auto w-full"
                     }`}
                   />
@@ -552,7 +640,7 @@ export function SeatMapCanvas(props: SeatMapCanvasProps) {
                         top: `${coord.top}%`,
                         width: `${sizePct}%`,
                       }}
-                      className={`absolute aspect-square rounded-[28%] transition-[transform,box-shadow,background-color] ${seatColorClass(visual, selected)} ${bookable ? "cursor-pointer" : "cursor-not-allowed"}`}
+                      className={`absolute aspect-square touch-none rounded-[28%] transition-[transform,box-shadow,background-color] ${seatColorClass(visual, selected)} ${bookable ? "cursor-pointer" : "cursor-not-allowed"}`}
                     />
                   )
                 })}
@@ -563,6 +651,7 @@ export function SeatMapCanvas(props: SeatMapCanvasProps) {
 
         {/* Floating zoom pill safely docked above the mobile bottom nav */}
         <div
+          onPointerDown={(e) => e.stopPropagation()}
           className={`absolute right-4 z-10 flex flex-col items-center gap-0.5 rounded-full bg-secondary/85 p-1 shadow-lg backdrop-blur-xl transition-all ${
             isMobile
               ? selectedSeat
@@ -634,6 +723,7 @@ export function SeatMapCanvas(props: SeatMapCanvasProps) {
       {/* Floating confirmation card safely docked above the mobile bottom nav, centered compactly on desktop */}
       {selectedSeat && (
         <div
+          onPointerDown={(e) => e.stopPropagation()}
           className={`pointer-events-none absolute z-20 ${
             isMobile
               ? "inset-x-0 bottom-[calc(var(--mobile-bottom-nav-height,calc(4rem+env(safe-area-inset-bottom,0px)))+0.75rem)] px-4"

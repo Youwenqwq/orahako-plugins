@@ -20,6 +20,28 @@ export interface MeasuredImageState {
   readonly ratio: number
 }
 
+export interface Point {
+  readonly x: number
+  readonly y: number
+}
+
+export interface PinchStartState {
+  readonly dist: number
+  readonly midX: number
+  readonly midY: number
+  readonly scale: number
+  readonly tx: number
+  readonly ty: number
+}
+
+export interface DragStartState {
+  x: number
+  y: number
+  tx: number
+  ty: number
+  moved: boolean
+}
+
 export const MIN_SCALE = 1
 export const MAX_SCALE = 5
 export const DRAG_THRESHOLD_PX = 6
@@ -120,6 +142,68 @@ export function shouldCaptureDragPointer(
   currentScale: number
 ): boolean {
   return distancePx > DRAG_THRESHOLD_PX && currentScale > MIN_SCALE
+}
+
+/**
+ * Snapshot two-finger pinch anchor coordinates and transform state.
+ */
+export function createPinchStart(
+  p1: Point,
+  p2: Point,
+  current: TransformState
+): PinchStartState {
+  const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y)
+  return {
+    dist: Math.max(dist, 12),
+    midX: (p1.x + p2.x) / 2,
+    midY: (p1.y + p2.y) / 2,
+    scale: current.scale,
+    tx: current.x,
+    ty: current.y,
+  }
+}
+
+/**
+ * Compute updated pinch-zoom transform keeping the two-finger midpoint anchored.
+ */
+export function computePinchTransform(
+  start: PinchStartState,
+  p1: Point,
+  p2: Point,
+  viewport: ViewportRect | null
+): TransformState {
+  if (!viewport) {
+    return { scale: start.scale, x: start.tx, y: start.ty }
+  }
+  const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y)
+  const midX = (p1.x + p2.x) / 2
+  const midY = (p1.y + p2.y) / 2
+  const nextScale = clamp(start.scale * (dist / start.dist), MIN_SCALE, MAX_SCALE)
+  const ratio = nextScale / start.scale
+  const startCx = start.midX - (viewport.left + viewport.width / 2)
+  const startCy = start.midY - (viewport.top + viewport.height / 2)
+  const curCx = midX - (viewport.left + viewport.width / 2)
+  const curCy = midY - (viewport.top + viewport.height / 2)
+  const nextX = curCx - (startCx - start.tx) * ratio
+  const nextY = curCy - (startCy - start.ty) * ratio
+  return clampTranslation(viewport, nextScale, nextX, nextY)
+}
+
+/**
+ * Create a single-pointer pan baseline (used on initial touch or `2 -> 1` pinch-to-pan handoff).
+ */
+export function createDragStart(
+  point: Point,
+  current: TransformState,
+  moved = false
+): DragStartState {
+  return {
+    x: point.x,
+    y: point.y,
+    tx: current.x,
+    ty: current.y,
+    moved,
+  }
 }
 
 /**

@@ -2,8 +2,11 @@ import { describe, expect, it } from "vitest"
 import {
   clampTranslation,
   computeFittedStageSize,
+  computePinchTransform,
   computeWheelZoomScale,
   computeZoomAtPoint,
+  createDragStart,
+  createPinchStart,
   DEFAULT_IMAGE_RATIO,
   DEFAULT_TRANSFORM,
   resolveActiveImageRatio,
@@ -75,5 +78,23 @@ describe("seat-map-gesture", () => {
     // Wide 16:9 floor plan on desktop viewport preserves exact 16:9 stage aspect
     const wideStage = computeFittedStageSize({ width: 1200, height: 700 }, 16 / 9, false)
     expect(wideStage).toEqual({ width: 1080, height: 608 })
+  })
+
+  it("keeps pinch midpoint anchored and hands off cleanly to single-finger pan", () => {
+    const vp = { left: 0, top: 0, width: 400, height: 800 }
+    // Two fingers centered at (250, 400) — 50px right of viewport center — 100px apart
+    const start = createPinchStart({ x: 200, y: 400 }, { x: 300, y: 400 }, DEFAULT_TRANSFORM)
+    expect(start.dist).toBe(100)
+
+    // Spread to 200px apart centered at (270, 420)
+    const pinched = computePinchTransform(start, { x: 170, y: 420 }, { x: 370, y: 420 }, vp)
+    expect(pinched.scale).toBe(2)
+    // Start anchor (50, 0) scaled by 2x -> (100, 0); shifted to new mid (70, 20) -> (-30, 20)
+    expect(pinched.x).toBe(-30)
+    expect(pinched.y).toBe(20)
+
+    // Lifting one finger transitions to an already-active drag baseline (`moved: true`)
+    const drag = createDragStart({ x: 170, y: 420 }, pinched, true)
+    expect(drag).toEqual({ x: 170, y: 420, tx: -30, ty: 20, moved: true })
   })
 })
