@@ -4,7 +4,9 @@ import {
   computeFittedStageSize,
   computeWheelZoomScale,
   computeZoomAtPoint,
+  DEFAULT_IMAGE_RATIO,
   DEFAULT_TRANSFORM,
+  resolveActiveImageRatio,
   shouldCaptureDragPointer,
 } from "./seat-map-gesture"
 
@@ -46,5 +48,32 @@ describe("seat-map-gesture", () => {
     expect(Math.round(fitted!.width / fitted!.height)).toBe(1)
     expect(fitted!.width).toBe(610)
     expect(fitted!.height).toBe(488)
+  })
+
+  it("resolves measured image ratio only for the matching active URL", () => {
+    expect(resolveActiveImageRatio(null, null)).toBe(DEFAULT_IMAGE_RATIO)
+    expect(resolveActiveImageRatio("data:image/png;base64,room1", null)).toBeNull()
+    expect(
+      resolveActiveImageRatio("data:image/png;base64,room2", {
+        url: "data:image/png;base64,room1",
+        ratio: 16 / 9,
+      })
+    ).toBeNull()
+    expect(
+      resolveActiveImageRatio("data:image/png;base64,room1", {
+        url: "data:image/png;base64,room1",
+        ratio: 16 / 9,
+      })
+    ).toBeCloseTo(16 / 9, 5)
+    expect(
+      resolveActiveImageRatio("data:image/png;base64,room1", {
+        url: "data:image/png;base64,room1",
+        ratio: 0,
+      })
+    ).toBeNull()
+
+    // Wide 16:9 floor plan on desktop viewport preserves exact 16:9 stage aspect
+    const wideStage = computeFittedStageSize({ width: 1200, height: 700 }, 16 / 9, false)
+    expect(wideStage).toEqual({ width: 1080, height: 608 })
   })
 })

@@ -1,5 +1,5 @@
 import { Minus, PlugZap, Plus, RotateCcw, X } from "lucide-react"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { Badge, Button, Skeleton, useIsMobile } from "@orahako/ui-primitives"
 import type { SeatDevice, SeatVisualState } from "../types"
@@ -9,12 +9,17 @@ import {
   computeFittedStageSize,
   computeWheelZoomScale,
   computeZoomAtPoint,
+  DEFAULT_IMAGE_RATIO,
   DEFAULT_TRANSFORM,
   DRAG_THRESHOLD_PX,
   MAX_SCALE,
+  resolveActiveImageRatio,
   shouldCaptureDragPointer,
+  type MeasuredImageState,
   type TransformState,
 } from "./seat-map-gesture"
+
+const useIsomorphicLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect
 
 export interface SeatMapItem {
   readonly seat: SeatDevice
@@ -86,10 +91,16 @@ export function SeatMapCanvas(props: SeatMapCanvasProps) {
   const [selectedSeat, setSelectedSeat] = useState<SeatDevice | null>(null)
   const [transform, setTransform] = useState<TransformState>(DEFAULT_TRANSFORM)
   const [animating, setAnimating] = useState(false)
-  const [imageRatio, setImageRatio] = useState<number>(16 / 10)
+  const [measuredImage, setMeasuredImage] = useState<MeasuredImageState | null>(null)
   const [viewportSize, setViewportSize] = useState<{ width: number; height: number } | null>(null)
+  const [viewportEl, setViewportEl] = useState<HTMLDivElement | null>(null)
 
   const viewportRef = useRef<HTMLDivElement | null>(null)
+  const imgRef = useRef<HTMLImageElement | null>(null)
+  const setViewportRef = useCallback((node: HTMLDivElement | null) => {
+    viewportRef.current = node
+    setViewportEl(node)
+  }, [])
   const transformRef = useRef<TransformState>(DEFAULT_TRANSFORM)
   transformRef.current = transform
   const gesturesDisabledRef = useRef(gesturesDisabled)
@@ -140,30 +151,54 @@ export function SeatMapCanvas(props: SeatMapCanvasProps) {
     setTransform(DEFAULT_TRANSFORM)
   }, [])
 
+  const syncImageRatio = useCallback(
+    (img: HTMLImageElement | null) => {
+      if (!img || !mapImageUrl) return
+      if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+        const nextRatio = img.naturalWidth / img.naturalHeight
+        setMeasuredImage((prev) =>
+          prev && prev.url === mapImageUrl && Math.abs(prev.ratio - nextRatio) < 0.0001
+            ? prev
+            : { url: mapImageUrl, ratio: nextRatio }
+        )
+      }
+    },
+    [mapImageUrl]
+  )
+
   useEffect(() => {
     setSelectedSeat(null)
     setTransform(DEFAULT_TRANSFORM)
     clearPointers()
   }, [clearPointers, roomName])
 
-  useEffect(() => {
-    setImageRatio(16 / 10)
-  }, [mapImageUrl])
+  // Sync cached / data-URI image dimensions immediately on mount or portal remount
+  // so an early `onLoad` can never be overwritten by a reset effect.
+  useIsomorphicLayoutEffect(() => {
+    const img = imgRef.current
+    if (img && img.complete && img.naturalWidth > 0) {
+      syncImageRatio(img)
+    }
+  }, [isMobile, loading, mapImageUrl, syncImageRatio, viewportEl])
 
-  useEffect(() => {
-    const vp = viewportRef.current
-    if (!vp) return
+  // Observe the active viewport DOM element (re-binds automatically when `isMobile` toggles createPortal)
+  useIsomorphicLayoutEffect(() => {
+    if (!viewportEl) return
     const syncSize = () => {
-      if (vp.clientWidth > 0 && vp.clientHeight > 0) {
-        setViewportSize({ width: vp.clientWidth, height: vp.clientHeight })
+      if (viewportEl.clientWidth > 0 && viewportEl.clientHeight > 0) {
+        const nextSize = { width: viewportEl.clientWidth, height: viewportEl.clientHeight }
+        setViewportSize(nextSize)
+        setTransform((prev) =>
+          prev.scale > 1 ? clampTranslation(nextSize, prev.scale, prev.x, prev.y) : prev
+        )
       }
     }
     syncSize()
     if (typeof ResizeObserver !== "function") return
     const observer = new ResizeObserver(syncSize)
-    observer.observe(vp)
+    observer.observe(viewportEl)
     return () => observer.disconnect()
-  }, [loading])
+  }, [viewportEl])
 
   // Escape key clears seat selection on desktop
   useEffect(() => {
@@ -177,12 +212,16 @@ export function SeatMapCanvas(props: SeatMapCanvasProps) {
     return () => window.removeEventListener("keydown", onKeyDown)
   }, [selectedSeat])
 
-  // Immediately clear any in-flight pointers when a Drawer opens or window loses focus
+  // Immediately clear any in-flight pointers when a Drawer opens, layout switches, or window loses focus
   useEffect(() => {
     if (gesturesDisabled) {
       clearPointers()
     }
   }, [clearPointers, gesturesDisabled])
+
+  useEffect(() => {
+    clearPointers()
+  }, [clearPointers, isMobile])
 
   useEffect(() => {
     if (typeof window === "undefined") return
@@ -191,20 +230,19 @@ export function SeatMapCanvas(props: SeatMapCanvasProps) {
     return () => window.removeEventListener("blur", onBlur)
   }, [clearPointers])
 
-  // Prevent browser/WebView native viewport pinch-zoom on the map canvas
+  // Prevent browser/WebView native viewport pinch-zoom on the active map canvas
   useEffect(() => {
-    const vp = viewportRef.current
-    if (!vp) return
+    if (!viewportEl) return
     const preventNativeTouchZoom = (e: TouchEvent) => {
       if (!gesturesDisabled) {
         e.preventDefault()
       }
     }
-    vp.addEventListener("touchmove", preventNativeTouchZoom, { passive: false })
+    viewportEl.addEventListener("touchmove", preventNativeTouchZoom, { passive: false })
     return () => {
-      vp.removeEventListener("touchmove", preventNativeTouchZoom)
+      viewportEl.removeEventListener("touchmove", preventNativeTouchZoom)
     }
-  }, [gesturesDisabled])
+  }, [gesturesDisabled, viewportEl])
 
   const clampViewportTranslation = useCallback(
     (nextScale: number, nextX: number, nextY: number): TransformState => {
@@ -235,21 +273,21 @@ export function SeatMapCanvas(props: SeatMapCanvasProps) {
     []
   )
 
-  // Native non-passive wheel listener so zooming never scrolls the desktop page
+  // Native non-passive wheel listener bound to the active viewport node so desktop zoom
+  // survives responsive portal switches (`desktop -> mobile -> desktop`) without leaking scroll.
   useEffect(() => {
-    const vp = viewportRef.current
-    if (!vp) return
+    if (!viewportEl) return
     const onWheel = (e: WheelEvent) => {
       if (gesturesDisabledRef.current) return
       e.preventDefault()
       const nextScale = computeWheelZoomScale(transformRef.current.scale, e.deltaY, e.deltaMode)
       zoomAtPoint(nextScale, e.clientX, e.clientY, false)
     }
-    vp.addEventListener("wheel", onWheel, { passive: false })
+    viewportEl.addEventListener("wheel", onWheel, { passive: false })
     return () => {
-      vp.removeEventListener("wheel", onWheel)
+      viewportEl.removeEventListener("wheel", onWheel)
     }
-  }, [zoomAtPoint])
+  }, [viewportEl, zoomAtPoint])
 
   const capturePointerSafely = (pointerId: number) => {
     const vp = viewportRef.current
@@ -270,7 +308,11 @@ export function SeatMapCanvas(props: SeatMapCanvasProps) {
     // container redirects desktop mouse pointerup/mouseup away from child seat buttons
     // and suppresses their click events. Capture only once a drag/pinch actually starts.
     setAnimating(false)
-    if (pointersRef.current.size >= 2 && !pointersRef.current.has(e.pointerId)) {
+    if (e.pointerType === "mouse") {
+      // A mouse only ever has one active pointer; purge any stale pointer state first.
+      pointersRef.current.clear()
+      capturedPointersRef.current.clear()
+    } else if (pointersRef.current.size >= 2 && !pointersRef.current.has(e.pointerId)) {
       // Guard against stale ghost pointers blocking gesture recognition.
       pointersRef.current.clear()
       capturedPointersRef.current.clear()
@@ -307,6 +349,10 @@ export function SeatMapCanvas(props: SeatMapCanvasProps) {
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!pointersRef.current.has(e.pointerId)) return
+    if (e.pointerType === "mouse" && e.buttons === 0) {
+      clearPointers()
+      return
+    }
     pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
     const pts = [...pointersRef.current.values()]
 
@@ -388,18 +434,36 @@ export function SeatMapCanvas(props: SeatMapCanvasProps) {
     }
   }
 
-  const stageSize = computeFittedStageSize(viewportSize, imageRatio, isMobile)
+  const handleLostPointerCapture = () => {
+    // Only clear on unexpected capture loss (e.g. drawer/WebView interruption); after a normal
+    // pointerup, `pointersRef` and `capturedPointersRef` are already empty and `suppressClickRef`
+    // must remain intact until the deferred post-click reset fires.
+    if (pointersRef.current.size > 0 || capturedPointersRef.current.size > 0) {
+      clearPointers()
+    }
+  }
+
+  const activeImageRatio = resolveActiveImageRatio(mapImageUrl, measuredImage)
+  const stageSize =
+    activeImageRatio !== null ? computeFittedStageSize(viewportSize, activeImageRatio, isMobile) : null
+  const showSeatDots = !mapImageUrl || activeImageRatio !== null
 
   const canvasNode = (
-    <div className="fixed inset-0 z-10 flex touch-none flex-col overflow-hidden bg-background animate-in fade-in-0 duration-150 md:relative md:inset-auto md:z-auto md:h-[calc(100dvh-15rem)] md:min-h-[460px] md:rounded-2xl md:bg-muted/25">
+    <div
+      className={`flex touch-none flex-col overflow-hidden animate-in fade-in-0 duration-150 ${
+        isMobile
+          ? "fixed inset-0 z-10 bg-background"
+          : "relative z-auto h-[calc(100dvh-15rem)] min-h-[460px] rounded-2xl bg-muted/25"
+      }`}
+    >
       {/* Full-bleed gesture viewport */}
       <div
-        ref={viewportRef}
+        ref={setViewportRef}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={clearPointers}
-        onLostPointerCapture={clearPointers}
+        onLostPointerCapture={handleLostPointerCapture}
         onClick={() => {
           if (!suppressClickRef.current) setSelectedSeat(null)
         }}
@@ -439,21 +503,25 @@ export function SeatMapCanvas(props: SeatMapCanvasProps) {
               >
                 {mapImageUrl && (
                   <img
+                    ref={imgRef}
                     src={mapImageUrl}
                     alt={roomName}
                     draggable={false}
-                    onLoad={(e) => {
-                      const img = e.currentTarget
-                      if (img.naturalWidth > 0 && img.naturalHeight > 0) {
-                        setImageRatio(img.naturalWidth / img.naturalHeight)
-                      }
+                    onLoad={(e) => syncImageRatio(e.currentTarget)}
+                    onError={() => {
+                      setMeasuredImage((prev) =>
+                        prev?.url === mapImageUrl
+                          ? prev
+                          : { url: mapImageUrl, ratio: DEFAULT_IMAGE_RATIO }
+                      )
                     }}
                     className={`block select-none dark:brightness-90 dark:contrast-105 ${
-                      stageSize ? "h-full w-full object-contain" : "h-auto w-full"
+                      stageSize ? "h-full w-full" : "h-auto w-full"
                     }`}
                   />
                 )}
-                {items.map(({ seat, visual, coord, hasPower }) => {
+                {showSeatDots &&
+                  items.map(({ seat, visual, coord, hasPower }) => {
                   if (!coord) return null
                   const bookable = visual === "free"
                   const selected = selectedSeat?.devId === seat.devId
@@ -496,9 +564,13 @@ export function SeatMapCanvas(props: SeatMapCanvasProps) {
         {/* Floating zoom pill safely docked above the mobile bottom nav */}
         <div
           className={`absolute right-4 z-10 flex flex-col items-center gap-0.5 rounded-full bg-secondary/85 p-1 shadow-lg backdrop-blur-xl transition-all ${
-            selectedSeat
-              ? "bottom-[calc(var(--mobile-bottom-nav-height,calc(4rem+env(safe-area-inset-bottom,0px)))+5.5rem)] md:bottom-24"
-              : "bottom-[calc(var(--mobile-bottom-nav-height,calc(4rem+env(safe-area-inset-bottom,0px)))+0.75rem)] md:bottom-4"
+            isMobile
+              ? selectedSeat
+                ? "bottom-[calc(var(--mobile-bottom-nav-height,calc(4rem+env(safe-area-inset-bottom,0px)))+5.5rem)]"
+                : "bottom-[calc(var(--mobile-bottom-nav-height,calc(4rem+env(safe-area-inset-bottom,0px)))+0.75rem)]"
+              : selectedSeat
+                ? "bottom-24"
+                : "bottom-4"
           }`}
         >
           <Button
@@ -561,7 +633,13 @@ export function SeatMapCanvas(props: SeatMapCanvasProps) {
 
       {/* Floating confirmation card safely docked above the mobile bottom nav, centered compactly on desktop */}
       {selectedSeat && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-[calc(var(--mobile-bottom-nav-height,calc(4rem+env(safe-area-inset-bottom,0px)))+0.75rem)] z-20 px-4 md:inset-x-auto md:bottom-4 md:left-1/2 md:w-full md:max-w-md md:-translate-x-1/2 md:px-0">
+        <div
+          className={`pointer-events-none absolute z-20 ${
+            isMobile
+              ? "inset-x-0 bottom-[calc(var(--mobile-bottom-nav-height,calc(4rem+env(safe-area-inset-bottom,0px)))+0.75rem)] px-4"
+              : "bottom-4 left-1/2 w-full max-w-md -translate-x-1/2"
+          }`}
+        >
           <div className="pointer-events-auto flex items-center justify-between gap-3 rounded-2xl bg-secondary/92 px-3.5 py-2.5 shadow-xl backdrop-blur-xl">
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5">

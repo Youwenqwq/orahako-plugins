@@ -15,10 +15,39 @@ export interface ViewportRect {
   readonly height: number
 }
 
+export interface MeasuredImageState {
+  readonly url: string
+  readonly ratio: number
+}
+
 export const MIN_SCALE = 1
 export const MAX_SCALE = 5
 export const DRAG_THRESHOLD_PX = 6
+export const DEFAULT_IMAGE_RATIO = 16 / 10
 export const DEFAULT_TRANSFORM: TransformState = { scale: 1, x: 0, y: 0 }
+
+/**
+ * Resolve the active aspect ratio for `mapImageUrl`.
+ * Returns `null` while an image URL is still loading/unmeasured so we never force a
+ * mismatched fallback aspect ratio with `object-contain` letterboxing onto the stage.
+ */
+export function resolveActiveImageRatio(
+  mapImageUrl: string | null,
+  measured: MeasuredImageState | null
+): number | null {
+  if (!mapImageUrl) {
+    return DEFAULT_IMAGE_RATIO
+  }
+  if (
+    measured &&
+    measured.url === mapImageUrl &&
+    Number.isFinite(measured.ratio) &&
+    measured.ratio > 0
+  ) {
+    return measured.ratio
+  }
+  return null
+}
 
 export function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value))
