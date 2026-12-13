@@ -314,7 +314,7 @@ export const SkbirdThreadPage: SlotComponent<SkbirdThreadPageProps> = (props) =>
             media={media}
             t={t}
             items={display.imgPaths.map((p, idx) => ({
-              url: skbirdImageUrl(p, "original"),
+              src: skbirdImageUrl(p, "original"),
               previewSrc: galleryState.previewSrcs[idx],
             }))}
             initialIndex={galleryState.index}

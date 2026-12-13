@@ -33,11 +33,7 @@ import {
   EmptyMedia,
   EmptyTitle,
   GroupedList,
-  ResponsiveModal,
-  ResponsiveModalBody,
-  ResponsiveModalContent,
-  ResponsiveModalHeader,
-  ResponsiveModalTitle,
+  ImageLightbox,
   ResponsiveSelect,
   Separator,
   SettingsSection,
@@ -726,28 +722,13 @@ export const SafetyCheckinPage: SlotComponent<SafetyCheckinPageProps> = (props) 
         </div>
       ) : null}
 
-      {/* Fullscreen/modal photo preview */}
-      <ResponsiveModal
-        open={previewUrl !== null}
-        onOpenChange={(open) => {
-          if (!open) setPreviewUrl(null)
-        }}
-      >
-        <ResponsiveModalContent>
-          <ResponsiveModalHeader>
-            <ResponsiveModalTitle>{t("checkin.photoPreviewTitle")}</ResponsiveModalTitle>
-          </ResponsiveModalHeader>
-          <ResponsiveModalBody>
-            {previewUrl ? (
-              <img
-                src={previewUrl}
-                alt={t("checkin.photoPreviewTitle")}
-                className="max-h-[70vh] w-full rounded-xl object-contain"
-              />
-            ) : null}
-          </ResponsiveModalBody>
-        </ResponsiveModalContent>
-      </ResponsiveModal>
+      {previewUrl ? (
+        <ImageLightbox
+          items={[{ src: previewUrl, alt: t("checkin.photoPreviewTitle") }]}
+          onClose={() => setPreviewUrl(null)}
+          labels={{ close: t("checkin.photoClose") }}
+        />
+      ) : null}
     </div>
   )
 }

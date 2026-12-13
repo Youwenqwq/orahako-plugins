@@ -603,7 +603,7 @@ html[data-orahako-shell="win98"] [role="dialog"] [data-slot="select-trigger"] {
 
 /* Fit plugin fixed-position lightbox / image viewers cleanly inside the Win98 window viewport.
    Using container-type: size + cqw/cqh ensures max-height always resolves to the window viewport
-   even when intermediate wrapper divs (like skbird's zoom wrapRef) have height: auto. */
+   even when intermediate wrapper divs have height: auto. */
 [data-w98-page-viewport="true"] {
   container-type: size;
 }
