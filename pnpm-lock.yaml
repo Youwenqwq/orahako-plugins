@@ -167,14 +167,14 @@ importers:
   .:
     dependencies:
       '@orahako/academic-sdk':
-        specifier: ^0.3.3
-        version: 0.3.3(react@19.3.1)
+        specifier: ^0.4.1
+        version: 0.4.1(react@19.3.1)
       '@orahako/sdk':
-        specifier: ^0.3.3
-        version: 0.3.3(react@19.3.1)
+        specifier: ^0.4.1
+        version: 0.4.1(react@19.3.1)
       '@orahako/ui-primitives':
-        specifier: ^0.3.3
-        version: 0.3.3(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sonner@2.0.8(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))
+        specifier: ^0.4.1
+        version: 0.4.1(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sonner@2.0.8(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))
       html5-qrcode:
         specifier: ^2.3.8
         version: 2.3.8
@@ -195,8 +195,8 @@ importers:
         version: 5.1.0(@types/react@19.3.3)(react@19.3.1)
     devDependencies:
       '@orahako/cli':
-        specifier: ^0.3.3
-        version: 0.3.3(react@19.3.1)
+        specifier: ^0.4.1
+        version: 0.4.1(react@19.3.1)
       '@types/leaflet':
         specifier: ^1.9.22
         version: 1.9.22
@@ -224,9 +224,6 @@ packages:
   '@alloc/quick-lru@5.3.0':
     resolution: {integrity: sha512-U4+70Pc5ZS9osnCBCE5Jha/ciHM+Yp+CNMNC/7HvYbNRk1Ldd+f7qO65W5qfhu/TCv+/ozljlXXe9Nj8419DMA==}
     engines: {node: '>=10'}
-
-  '@capacitor/core@9.1.0':
-    resolution: {integrity: sha512-vX7+XBqmgvg3y2ouMonbKV22lix8+L0kVMKzKL/Hb/UZ+iM9Nsku3UuTc/acin2G2StFMD9Q38qWkFhCfn67cw==}
 
   '@emnapi/core@2.0.0-beta.2':
     resolution: {integrity: sha512-MzCVoWtcg4Pm2B3je5mMvYMvj3MmBKw+fU7vbsJc9/iT8ip6/eYIHo/Dsm/mr+wsHB6SEyJDuxB09Yy6r/8+4A==}
@@ -431,23 +428,23 @@ packages:
       '@emnapi/core': ^1.7.1 || 2.0.0-beta.2
       '@emnapi/runtime': ^1.7.1 || 2.0.0-beta.2
 
-  '@orahako/academic-sdk@0.3.3':
-    resolution: {integrity: sha512-xF/q1s9DMm3reeU/2clX+xuun15SfeC6Hs2K1wpH2pajxRYDL49cSxKEZUfOszllLUkPVtgas/JcTjhnEn0M1A==}
+  '@orahako/academic-sdk@0.4.1':
+    resolution: {integrity: sha512-2dgK/qGX0JJYtAtDysyRZY/z6erPq3ITApnljVKUB/cbRE7koL64YTObbK0uzFwM4/DU1wXy7f4gs0DjXTMh0g==}
     peerDependencies:
       react: ^19.2.0
 
-  '@orahako/cli@0.3.3':
-    resolution: {integrity: sha512-flYGIXwN/dZ4T+DVkD+bfonBNkVqW3EpOgS3Xfnqax6lebQW85EtNyoEFTRk3qa7yquMcyuVETD9zGMOVKwIUA==}
+  '@orahako/cli@0.4.1':
+    resolution: {integrity: sha512-KP+rzHFjELpGMMwFr9kFN6ppivDKkB56Wp6LlUbuG1e1NddyZZtsT+bqiEGYLFNEJFhjQujYshFMnXYJ32pTkg==}
     engines: {node: '>=20'}
     hasBin: true
 
-  '@orahako/sdk@0.3.3':
-    resolution: {integrity: sha512-u+mjjQ7lWowOehAZR+CT5gUUs8fYp/KLIiU4S9bptsfdqKzRZlk8r0uft9eCeQxbHhCrzACmz0iy6t9hbQnIlQ==}
+  '@orahako/sdk@0.4.1':
+    resolution: {integrity: sha512-1FjxD/RM/1T5TxdIHXX6VtmkRK3U81yx8ESR1OHvKk5vpdgn1Tzec2njp5PUdk3CAH85jXUpL2AcGJfoh7G9OQ==}
     peerDependencies:
       react: ^19.2.0
 
-  '@orahako/ui-primitives@0.3.3':
-    resolution: {integrity: sha512-ak6pIDiTyGJkqDBwSQXafEPf2CncHhkscO+dNgjmXUW50Zo0U+EvpYG0B5NZRgBoh/Rw1Rg+QJXgOr+RNkS2Qw==}
+  '@orahako/ui-primitives@0.4.1':
+    resolution: {integrity: sha512-6wAiAFHRm4puKAtRYKxF0PYCyZH7PKGQ69EdPceOlazMpDY3X8od/hGSWy6zEhIJcv1qvdCdqAGrP8OX2a7m6A==}
     peerDependencies:
       react: ^19.0.0
       react-dom: ^19.0.0
@@ -2000,10 +1997,6 @@ snapshots:
 
   '@alloc/quick-lru@5.3.0': {}
 
-  '@capacitor/core@9.1.0':
-    dependencies:
-      tslib: 2.9.1
-
   '@emnapi/core@2.0.0-beta.2':
     dependencies:
       '@emnapi/wasi-threads': 2.2.0
@@ -2141,14 +2134,14 @@ snapshots:
       '@tybys/wasm-util': 0.10.4
     optional: true
 
-  '@orahako/academic-sdk@0.3.3(react@19.3.1)':
+  '@orahako/academic-sdk@0.4.1(react@19.3.1)':
     dependencies:
-      '@orahako/sdk': 0.3.3(react@19.3.1)
+      '@orahako/sdk': 0.4.1(react@19.3.1)
       react: 19.3.1
 
-  '@orahako/cli@0.3.3(react@19.3.1)':
+  '@orahako/cli@0.4.1(react@19.3.1)':
     dependencies:
-      '@orahako/sdk': 0.3.3(react@19.3.1)
+      '@orahako/sdk': 0.4.1(react@19.3.1)
       '@tailwindcss/postcss': 4.3.5
       esbuild: 0.28.2
       fflate: 0.8.3
@@ -2158,13 +2151,12 @@ snapshots:
     transitivePeerDependencies:
       - react
 
-  '@orahako/sdk@0.3.3(react@19.3.1)':
+  '@orahako/sdk@0.4.1(react@19.3.1)':
     dependencies:
-      '@capacitor/core': 9.1.0
       react: 19.3.1
       semver: 7.8.6
 
-  '@orahako/ui-primitives@0.3.3(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sonner@2.0.8(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))':
+  '@orahako/ui-primitives@0.4.1(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sonner@2.0.8(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))':
     dependencies:
       class-variance-authority: 0.7.1
       clsx: 2.1.1
