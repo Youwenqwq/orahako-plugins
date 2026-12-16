@@ -40,6 +40,28 @@ describe("query helpers", () => {
     expect(controller.source.getSnapshot().status).toBe("idle")
   })
 
+  it("activates the initial source when a render reads it before subscribing", () => {
+    const inner = createObservableSource(snapshot("current"))
+    const subscribe = vi.fn(inner.subscribe)
+    const controller = createParameterizedQueryController(
+      "current",
+      () => ({ getSnapshot: inner.getSnapshot, subscribe }),
+      (params) => params
+    )
+
+    expect(controller.source.getSnapshot().data).toBe("current")
+    const listener = vi.fn()
+    const unsubscribe = controller.source.subscribe(listener)
+    expect(subscribe).toHaveBeenCalledOnce()
+
+    inner.set(snapshot("updated"))
+    expect(listener).toHaveBeenCalledOnce()
+    expect(controller.source.getSnapshot().data).toBe("updated")
+
+    unsubscribe()
+    controller.dispose()
+  })
+
   it("refreshes active queries and waits for current activity to settle", async () => {
     const activity = createObservableSource({ loadingCount: 1, refreshingCount: 0, staleCount: 0 })
     const invalidate = vi.fn(() => activity.set({ loadingCount: 0, refreshingCount: 0, staleCount: 0 }))

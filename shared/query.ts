@@ -91,7 +91,10 @@ export function createParameterizedQueryController<P, T>(
       },
       subscribe: (listener) => {
         listeners.add(listener)
-        if (listeners.size === 1) rebind(true)
+        if (listeners.size === 1) {
+          rebind(false)
+          unsubscribeInner = inner?.subscribe(notify) ?? null
+        }
         return () => {
           listeners.delete(listener)
           if (listeners.size === 0) {

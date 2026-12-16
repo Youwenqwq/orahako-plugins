@@ -1,7 +1,7 @@
 {
   "id": "ysu.cxcypt",
   "name": "双创学分",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "apiVersion": 1,
   "kind": "feature",
   "minAppVersion": "0.15.0",
