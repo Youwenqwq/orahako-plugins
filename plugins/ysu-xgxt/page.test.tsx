@@ -1,4 +1,5 @@
-import { renderToStaticMarkup } from "react-dom/server"
+import { createRequire } from "node:module"
+import type * as ReactDOMServer from "react-dom/server"
 import { useSyncExternalStore } from "react"
 import { describe, expect, it, vi } from "vitest"
 import type {
@@ -17,6 +18,10 @@ import { XgxtHeaderActions, type XgxtHeaderActionsProps } from "./header-actions
 import { XgxtPage, type XgxtPageInject, type XgxtPageProps } from "./page"
 import type { XgxtTermSelection } from "./sources"
 import { xgxtViewStore } from "./view-store"
+
+const require = createRequire(import.meta.url)
+const requireUiPeer = createRequire(require.resolve("@orahako/ui-primitives/package.json"))
+const { renderToStaticMarkup } = requireUiPeer("react-dom/server") as typeof ReactDOMServer
 
 function successSnapshot<T>(data: T): QuerySnapshot<T> {
   return {
