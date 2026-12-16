@@ -13,6 +13,11 @@
     "esModuleInterop": true,
     "forceConsistentCasingInFileNames": true
   },
-  "include": ["plugins/**/*.ts", "plugins/**/*.tsx", "scripts/**/*.ts"],
+  "include": [
+    "plugins/**/*.ts",
+    "plugins/**/*.tsx",
+    "shared/**/*.ts",
+    "scripts/**/*.ts"
+  ],
   "exclude": ["node_modules", "archived", "artifacts"]
 }

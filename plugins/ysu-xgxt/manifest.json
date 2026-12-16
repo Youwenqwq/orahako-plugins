@@ -1,0 +1,17 @@
+{
+  "id": "ysu.xgxt",
+  "name": "综合测评",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "kind": "feature",
+  "minAppVersion": "0.15.0",
+  "entry": "dist/index.js",
+  "categories": ["campus"],
+  "hosts": ["xgxt.ysu.edu.cn"],
+  "requires": {
+    "ysu.provider": "^1.0.0"
+  },
+  "inject": ["ui", "slots", "router", "i18n", "provider", "session", "query"],
+  "description": "燕山大学综合测评成绩、指标对比、历年总览与学业成绩报告",
+  "author": "Youwenqwq"
+}
