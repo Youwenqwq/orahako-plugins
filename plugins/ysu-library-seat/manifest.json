@@ -7,6 +7,7 @@
   "minAppVersion": "0.15.0",
   "entry": "dist/index.js",
   "categories": ["campus"],
+  "scopes": ["ysu"],
   "hosts": ["seat.ysu.edu.cn"],
   "requires": {
     "ysu.provider": "^1.0.0"

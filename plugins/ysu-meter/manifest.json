@@ -7,6 +7,7 @@
   "minAppVersion": "0.15.0",
   "entry": "dist/index.js",
   "categories": ["campus"],
+  "scopes": ["ysu"],
   "hosts": ["xqh5.17wanxiao.com"],
   "providerIndependent": true,
   "inject": ["ui", "slots", "router", "i18n", "storage", "http"],
