@@ -1,14 +1,6 @@
 import { describe, expect, it, vi, type Mock } from "vitest"
-import {
-  ProviderErrorCode,
-  type CasSlice,
-} from "@orahako/academic-sdk"
-import {
-  SimpleCookieJar,
-  type CookieJar,
-  type HttpRequest,
-  type HttpResponse,
-} from "@orahako/sdk"
+import { ProviderErrorCode, type CasSlice } from "@orahako/academic-sdk"
+import { SimpleCookieJar, type CookieJar, type HttpRequest, type HttpResponse } from "@orahako/sdk"
 import {
   LDXT_BASE_URL,
   LDXT_ENROLL_PATH,
@@ -87,7 +79,17 @@ describe("ysu-ldxt protocol", () => {
         response(
           `${LDXT_BASE_URL}${LDXT_SUMMARY_PATH}`,
           table(
-            ["学期", "活动名称", "活动大类", "所属学院", "活动时间", "组织老师", "劳动时长", "学生", "状态"],
+            [
+              "学期",
+              "活动名称",
+              "活动大类",
+              "所属学院",
+              "活动时间",
+              "组织老师",
+              "劳动时长",
+              "学生",
+              "状态",
+            ],
             [
               [
                 "2025-2026-1",
@@ -117,19 +119,32 @@ describe("ysu-ldxt protocol", () => {
         response(
           `${LDXT_BASE_URL}${LDXT_ENROLL_PATH}`,
           table(
-            ["活动名称", "活动大类", "活动时间", "活动地点", "劳动时长", "活动说明", "所属学院", "报名时间", "是否报名", "操作"],
-            [[
-              "图书馆整理实践",
-              "服务性劳动",
-              "2026-11-20 09:00 至 2026-11-20 11:00",
-              "西区图书馆",
-              "2",
-              "整理图书",
-              "图书馆",
-              "2026-11-15 08:00 至 2026-11-19 20:00",
-              "是",
-              "已报名",
-            ]]
+            [
+              "活动名称",
+              "活动大类",
+              "活动时间",
+              "活动地点",
+              "劳动时长",
+              "活动说明",
+              "所属学院",
+              "报名时间",
+              "是否报名",
+              "操作",
+            ],
+            [
+              [
+                "图书馆整理实践",
+                "服务性劳动",
+                "2026-11-20 09:00 至 2026-11-20 11:00",
+                "西区图书馆",
+                "2",
+                "整理图书",
+                "图书馆",
+                "2026-11-15 08:00 至 2026-11-19 20:00",
+                "是",
+                "已报名",
+              ],
+            ]
           )
         )
       )
@@ -167,7 +182,10 @@ describe("ysu-ldxt protocol", () => {
     expect(cas.acquireServiceTicket).toHaveBeenCalledTimes(1)
     expect(cas.acquireServiceTicket).toHaveBeenCalledWith(`${LDXT_BASE_URL}${LDXT_SSO_PATH}`)
     const calls = transport.fetchWithJar.mock.calls
-    expect(calls[1]![1]).toMatchObject({ method: "POST", url: `${LDXT_BASE_URL}${LDXT_SSO_PATH}` })
+    expect(calls[1]![1]).toMatchObject({
+      method: "POST",
+      url: `${LDXT_BASE_URL}${LDXT_SSO_PATH}`,
+    })
     expect(calls[3]![1].url).toContain("TermCode=2025-2026-1")
     expect(calls[3]![1].url).toContain("PageSize=200")
   })
@@ -189,7 +207,9 @@ describe("ysu-ldxt protocol", () => {
       response(`${LDXT_BASE_URL}${LDXT_SUMMARY_QUERY_PATH}`, summaryHtml)
     )
 
-    await expect(client.queryLaborSummary()).resolves.toMatchObject({ totalHours: 4 })
+    await expect(client.queryLaborSummary()).resolves.toMatchObject({
+      totalHours: 4,
+    })
     expect(cas.acquireServiceTicket).toHaveBeenCalledTimes(2)
     expect(transport.fetchWithJar).toHaveBeenCalledTimes(8)
   })
@@ -223,5 +243,32 @@ describe("ysu-ldxt protocol", () => {
     const firstJar = client.getJar()
     client.reset()
     expect(client.getJar()).not.toBe(firstJar)
+  })
+
+  it("loads every labor record page before summarizing", async () => {
+    const transport = createTransport()
+    const client = new LdxtClient(transport, () => createCas())
+    queueHandshake(transport)
+    const headers = ["活动名称", "活动时间", "劳动时长", "状态"]
+    transport.fetchWithJar
+      .mockResolvedValueOnce(
+        response(
+          `${LDXT_BASE_URL}${LDXT_SUMMARY_PATH}`,
+          `${table(headers, [["第一页", "2026-01-01 08:00 至 2026-01-01 09:00", "1", "已认定"]])}<span>共2页2条记录，当前显示：第 1 页</span>`
+        )
+      )
+      .mockResolvedValueOnce(
+        response(
+          `${LDXT_BASE_URL}${LDXT_SUMMARY_PATH}?PageIndex=2`,
+          `${table(headers, [["第二页", "2026-01-02 08:00 至 2026-01-02 09:00", "2", "已认定"]])}<span>共2页2条记录，当前显示：第 2 页</span>`
+        )
+      )
+
+    await expect(client.queryAllLaborRecords()).resolves.toMatchObject([
+      { name: "第一页", hours: 1 },
+      { name: "第二页", hours: 2 },
+    ])
+    const secondPage = transport.fetchWithJar.mock.calls.at(-1)![1]
+    expect(new URL(secondPage.url).searchParams.get("PageIndex")).toBe("2")
   })
 })

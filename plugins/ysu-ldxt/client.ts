@@ -1,9 +1,4 @@
-import {
-  ProviderError,
-  ProviderErrorCode,
-  wrapError,
-  type CasSlice,
-} from "@orahako/academic-sdk"
+import { ProviderError, ProviderErrorCode, wrapError, type CasSlice } from "@orahako/academic-sdk"
 import type { CookieJar, HttpRequest, HttpResponse } from "@orahako/sdk"
 import { AspCasSession, type AspSessionTransport } from "../../shared/asp-session"
 import { toIsoDatetime } from "../../shared/datetime"
@@ -19,6 +14,7 @@ export const LDXT_SUMMARY_QUERY_PATH = "/XueFen/SummaryQuery/Index"
 export const LDXT_ENROLL_PATH = "/XueFen/Enroll/Index"
 
 const DEFAULT_PAGE_SIZE = 200
+const PAGER_RE = /共(\d+)页(\d+)条记录，当前显示：第\s*(\d+)\s*页/
 
 export interface LaborRecord {
   readonly term: string
@@ -181,7 +177,10 @@ export class LdxtClient {
 
   private async request(jar: CookieJar | undefined, request: HttpRequest): Promise<HttpResponse> {
     if (!jar) return this.session.fetch(request)
-    return this.transport.fetchWithJar(jar, { timeoutMs: this.timeoutMs, ...request })
+    return this.transport.fetchWithJar(jar, {
+      timeoutMs: this.timeoutMs,
+      ...request,
+    })
   }
 
   private async getPage(
@@ -195,7 +194,11 @@ export class LdxtClient {
     const url = `${this.baseUrl}${path}${query}`
     let response: HttpResponse
     try {
-      response = await this.request(jar, { method: "GET", url, redirect: "follow" })
+      response = await this.request(jar, {
+        method: "GET",
+        url,
+        redirect: "follow",
+      })
     } catch (error) {
       throw new LdxtProtocolError(`request failed for ${url}: ${errorMessage(error)}`)
     }
@@ -212,7 +215,11 @@ export class LdxtClient {
     const url = `${this.baseUrl}${LDXT_SSO_PATH}`
     let response: HttpResponse
     try {
-      response = await this.request(jar, { method: "POST", url, redirect: "follow" })
+      response = await this.request(jar, {
+        method: "POST",
+        url,
+        redirect: "follow",
+      })
     } catch (error) {
       throw new LdxtProtocolError(`request failed for ${url}: ${errorMessage(error)}`)
     }
@@ -255,10 +262,18 @@ export class LdxtClient {
     }
   }
 
-  queryLaborRecords(options: LaborRecordQueryOptions = {}): Promise<LaborRecord[]> {
+  private queryLaborRecordPage(
+    options: LaborRecordQueryOptions,
+    pageIndex: number
+  ): Promise<{
+    records: LaborRecord[]
+    pageIndex: number
+    totalPages: number
+    totalRecords: number
+  }> {
     return this.withErrorMapping(() =>
       this.session.runWithReauth(async () => {
-        const table = await this.getTable(LDXT_SUMMARY_PATH, {
+        const html = await this.getPage(LDXT_SUMMARY_PATH, {
           AscSortKey: "",
           DescSortKey: "",
           TermCode: options.termCode ?? "",
@@ -268,10 +283,15 @@ export class LdxtClient {
           Grade: options.grade ?? "",
           OrgTeacher: options.orgTeacher ?? "",
           PageSize: options.pageSize ?? DEFAULT_PAGE_SIZE,
+          ...(pageIndex > 1 ? { PageIndex: pageIndex } : {}),
         })
+        const tables = parseTables(html)
+        const table = tables[0]
+        if (!table) throw new LdxtProtocolError(`no data table found in page: ${LDXT_SUMMARY_PATH}`)
+        const pager = PAGER_RE.exec(html)
         const columns = columnMap(table.headers)
         const nameIndex = columns["活动名称"]
-        return table.rows.map((row, rowIndex) => {
+        const records = table.rows.map((row, rowIndex) => {
           const time = splitTimeRange(cell(row, columns, "活动时间"))
           const badges = table.badges[rowIndex] ?? []
           return {
@@ -292,8 +312,41 @@ export class LdxtClient {
             raw: zipRaw(table.headers, row),
           }
         })
+        return {
+          records,
+          pageIndex: pager ? parseInt(pager[3]!, 10) : 1,
+          totalPages: pager ? parseInt(pager[1]!, 10) : 1,
+          totalRecords: pager ? parseInt(pager[2]!, 10) : records.length,
+        }
       })
     )
+  }
+
+  async queryLaborRecords(options: LaborRecordQueryOptions = {}): Promise<LaborRecord[]> {
+    return (await this.queryLaborRecordPage(options, 1)).records
+  }
+
+  async queryAllLaborRecords(options: LaborRecordQueryOptions = {}): Promise<LaborRecord[]> {
+    return this.withErrorMapping(async () => {
+      const first = await this.queryLaborRecordPage(options, 1)
+      const pages = [first.records]
+      for (let pageIndex = 2; pageIndex <= first.totalPages; pageIndex += 1) {
+        const page = await this.queryLaborRecordPage(options, pageIndex)
+        if (page.pageIndex !== pageIndex) {
+          throw new LdxtProtocolError(
+            `labor record pagination did not advance to page ${pageIndex}`
+          )
+        }
+        pages.push(page.records)
+      }
+      const records = pages.flat()
+      if (records.length !== first.totalRecords) {
+        throw new LdxtProtocolError(
+          `labor record pagination returned ${records.length} of ${first.totalRecords} records`
+        )
+      }
+      return records
+    })
   }
 
   queryLaborSummary(): Promise<LaborSummary> {

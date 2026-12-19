@@ -149,9 +149,11 @@ export interface CxcyptClient {
   queryBatches(): Promise<CxcyptBatch[]>
   queryDeclarations(opts?: CxcyptDeclarationQueryOptions): Promise<CxcyptDeclaration[]>
   queryRecords(opts?: CxcyptRecordQueryOptions): Promise<CxcyptRecord[]>
-  queryAllRecords(): Promise<CxcyptRecord[]>
+  queryAllRecords(year?: string): Promise<CxcyptRecord[]>
   querySummary(): Promise<CxcyptSummary>
-  queryCompetitions(opts?: CxcyptCompetitionQueryOptions): Promise<CxcyptCatalogPage<CxcyptCompetition>>
+  queryCompetitions(
+    opts?: CxcyptCompetitionQueryOptions
+  ): Promise<CxcyptCatalogPage<CxcyptCompetition>>
   queryLibraryActivities(
     opts?: CxcyptLibraryActivityQueryOptions
   ): Promise<CxcyptCatalogPage<CxcyptLibraryActivity>>
@@ -190,7 +192,11 @@ function zipRaw(headers: readonly string[], row: readonly string[]): Record<stri
   return raw
 }
 
-function parsePager(html: string): { totalPages: number; totalRecords: number; current: number } {
+function parsePager(html: string): {
+  totalPages: number
+  totalRecords: number
+  current: number
+} {
   const match = PAGER_RE.exec(html)
   if (!match) return { totalPages: 1, totalRecords: 0, current: 1 }
   return {
@@ -281,7 +287,12 @@ export function createCxcyptClient(options: CxcyptClientOptions): CxcyptClient {
     let response: HttpResponse
     try {
       response = jar
-        ? await transport.fetchWithJar(jar, { method: "GET", url, redirect: "follow", timeoutMs })
+        ? await transport.fetchWithJar(jar, {
+            method: "GET",
+            url,
+            redirect: "follow",
+            timeoutMs,
+          })
         : await session.fetch({ method: "GET", url, redirect: "follow" })
     } catch (error) {
       throw new CxcyptProtocolError(`request failed for ${url}: ${errorMessage(error)}`)
@@ -299,7 +310,11 @@ export function createCxcyptClient(options: CxcyptClientOptions): CxcyptClient {
     const url = `${CXCYPT_BASE_URL}${path}${query}`
     let response: HttpResponse
     try {
-      response = await session.fetch({ method: "GET", url, redirect: "follow" })
+      response = await session.fetch({
+        method: "GET",
+        url,
+        redirect: "follow",
+      })
     } catch (error) {
       throw new CxcyptProtocolError(`request failed for ${url}: ${errorMessage(error)}`)
     }
@@ -384,9 +399,17 @@ export function createCxcyptClient(options: CxcyptClientOptions): CxcyptClient {
     })
   }
 
-  async function queryRecords(opts?: CxcyptRecordQueryOptions): Promise<CxcyptRecord[]> {
+  async function queryRecordPage(
+    opts: CxcyptRecordQueryOptions | undefined,
+    pageIndex: number
+  ): Promise<{
+    records: CxcyptRecord[]
+    pageIndex: number
+    totalPages: number
+    totalRecords: number
+  }> {
     return session.runWithReauth(async () => {
-      const { table } = await getTable(SUMMARY_PATH, {
+      const { table, html } = await getTable(SUMMARY_PATH, {
         AscSortKey: "",
         DescSortKey: "",
         BatchID: opts?.batchId ?? "",
@@ -399,9 +422,11 @@ export function createCxcyptClient(options: CxcyptClientOptions): CxcyptClient {
         GetCGYear: opts?.year ?? "",
         IsGuiDang: "",
         PageSize: opts?.pageSize ?? DEFAULT_PAGE_SIZE,
+        ...(pageIndex > 1 ? { PageIndex: pageIndex } : {}),
       })
+      const pager = PAGER_RE.exec(html)
       const cols = colMap(table.headers)
-      return table.rows.map((row) => ({
+      const records = table.rows.map((row) => ({
         itemName: cell(row, cols, "项目名称"),
         year: cell(row, cols, "取得成果年份"),
         categoryMajor: cell(row, cols, "认定大类"),
@@ -417,10 +442,39 @@ export function createCxcyptClient(options: CxcyptClientOptions): CxcyptClient {
         status: cell(row, cols, "状态"),
         raw: zipRaw(table.headers, row),
       }))
+      return {
+        records,
+        pageIndex: pager ? parseInt(pager[3]!, 10) : 1,
+        totalPages: pager ? parseInt(pager[1]!, 10) : 1,
+        totalRecords: pager ? parseInt(pager[2]!, 10) : records.length,
+      }
     })
   }
 
-  async function queryAllRecords(): Promise<CxcyptRecord[]> {
+  async function queryRecords(opts?: CxcyptRecordQueryOptions): Promise<CxcyptRecord[]> {
+    return (await queryRecordPage(opts, 1)).records
+  }
+
+  async function queryCompleteRecords(opts: CxcyptRecordQueryOptions): Promise<CxcyptRecord[]> {
+    const first = await queryRecordPage(opts, 1)
+    const pages = [first.records]
+    for (let pageIndex = 2; pageIndex <= first.totalPages; pageIndex += 1) {
+      const page = await queryRecordPage(opts, pageIndex)
+      if (page.pageIndex !== pageIndex) {
+        throw new CxcyptProtocolError(`record pagination did not advance to page ${pageIndex}`)
+      }
+      pages.push(page.records)
+    }
+    const records = pages.flat()
+    if (records.length !== first.totalRecords) {
+      throw new CxcyptProtocolError(
+        `record pagination returned ${records.length} of ${first.totalRecords} records`
+      )
+    }
+    return records
+  }
+
+  async function queryAllRecords(year?: string): Promise<CxcyptRecord[]> {
     const batches = await queryBatches()
     const pages = new Array<CxcyptRecord[]>(batches.length)
     let nextIndex = 0
@@ -428,7 +482,10 @@ export function createCxcyptClient(options: CxcyptClientOptions): CxcyptClient {
     const worker = async (): Promise<void> => {
       while (nextIndex < batches.length) {
         const index = nextIndex++
-        pages[index] = await queryRecords({ batchId: batches[index]!.batchId })
+        pages[index] = await queryCompleteRecords({
+          batchId: batches[index]!.batchId,
+          year,
+        })
       }
     }
     const workerCount = Math.min(ALL_BATCHES_CONCURRENCY, batches.length)

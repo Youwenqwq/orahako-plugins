@@ -12,15 +12,25 @@ import {
   type CxcyptUiStoreInstance,
 } from "./controller"
 import { cxcyptDictionary, type CxcyptDictionary } from "./dictionary"
-import {
-  CxcyptHeaderActions,
-  type CxcyptHeaderActionsInject,
-} from "./header-actions"
+import { CxcyptHeaderActions, type CxcyptHeaderActionsInject } from "./header-actions"
 import manifest from "./manifest.json"
+import {
+  summarizeInnovationYear,
+  type InnovationYearReviewService,
+  type YearReviewSummary,
+} from "./year-review"
 import { CxcyptPage, type CxcyptPageInject, type CxcyptPageProps } from "./page"
 import "./slots"
 
 export const CXCYPT_PLUGIN_ID = "ysu.cxcypt"
+
+declare module "@orahako/sdk" {
+  interface OrahakoServiceMap {
+    innovationYearReview: InnovationYearReviewService
+  }
+}
+
+export type { InnovationYearReviewService, YearReviewSummary }
 
 const ONE_HOUR_TTL_MS = 1000 * 60 * 60
 const SIX_HOUR_TTL_MS = 1000 * 60 * 60 * 6
@@ -45,18 +55,71 @@ export const cxcyptPlugin = definePlugin({
     const { ui, slots, router, i18n, provider, session, query } = ctx
     i18n.register(cxcyptDictionary)
 
-    query.registerPolicy("cxcypt-summary", { ttl: SIX_HOUR_TTL_MS, persist: true })
-    query.registerPolicy("cxcypt-batches", { ttl: DEFAULT_TTL_MS, persist: true })
-    query.registerPolicy("cxcypt-declarations", { ttl: ONE_HOUR_TTL_MS, persist: true })
-    query.registerPolicy("cxcypt-records", { ttl: SIX_HOUR_TTL_MS, persist: true })
-    query.registerPolicy("cxcypt-competitions", { ttl: DEFAULT_TTL_MS, persist: true })
-    query.registerPolicy("cxcypt-library-activities", { ttl: DEFAULT_TTL_MS, persist: true })
+    query.registerPolicy("cxcypt-summary", {
+      ttl: SIX_HOUR_TTL_MS,
+      persist: true,
+    })
+    query.registerPolicy("cxcypt-batches", {
+      ttl: DEFAULT_TTL_MS,
+      persist: true,
+    })
+    query.registerPolicy("cxcypt-declarations", {
+      ttl: ONE_HOUR_TTL_MS,
+      persist: true,
+    })
+    query.registerPolicy("cxcypt-records", {
+      ttl: SIX_HOUR_TTL_MS,
+      persist: true,
+    })
+    query.registerPolicy("cxcypt-competitions", {
+      ttl: DEFAULT_TTL_MS,
+      persist: true,
+    })
+    query.registerPolicy("cxcypt-library-activities", {
+      ttl: DEFAULT_TTL_MS,
+      persist: true,
+    })
 
     const client = createCxcyptClient({
       session,
       getCas: () => requireSlice(provider.getActive(), "cas"),
     })
-    const controller = createCxcyptController({ provider, session, query, client })
+    const controller = createCxcyptController({
+      provider,
+      session,
+      query,
+      client,
+    })
+
+    ctx.set("innovationYearReview", {
+      async summarize(year, _through) {
+        const sessionState = session.getSnapshot()
+        const providerState = provider.getSnapshot()
+        const requestIdentity = JSON.stringify([
+          sessionState.activeSchoolId,
+          sessionState.username,
+          sessionState.credential,
+          sessionState.isAuthenticated,
+          providerState.schoolId,
+          providerState.generation,
+        ])
+        const records = await client.queryAllRecords(String(year))
+        const nextSessionState = session.getSnapshot()
+        const nextProviderState = provider.getSnapshot()
+        const responseIdentity = JSON.stringify([
+          nextSessionState.activeSchoolId,
+          nextSessionState.username,
+          nextSessionState.credential,
+          nextSessionState.isAuthenticated,
+          nextProviderState.schoolId,
+          nextProviderState.generation,
+        ])
+        if (requestIdentity !== responseIdentity) {
+          throw new Error("Session changed while preparing the innovation year review")
+        }
+        return summarizeInnovationYear(records, year)
+      },
+    })
 
     slots.inject("shell.header.actions", () =>
       slots.register(

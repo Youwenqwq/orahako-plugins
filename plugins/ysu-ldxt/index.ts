@@ -2,14 +2,14 @@ import { hasSlice, requireSlice, type SchoolProvider } from "@orahako/academic-s
 import { definePlugin, validatePluginManifest } from "@orahako/sdk"
 import { Hammer } from "lucide-react"
 import { refreshActiveQueries } from "../../shared/query"
-import {
-  LdxtClient,
-  type EnrollableActivity,
-  type LaborRecord,
-  type LaborSummary,
-} from "./client"
+import { LdxtClient, type EnrollableActivity, type LaborRecord, type LaborSummary } from "./client"
 import { laborDictionary, type LaborDictionary } from "./dictionary"
 import manifest from "./manifest.json"
+import {
+  summarizeLaborYear,
+  type LaborYearReviewService,
+  type YearReviewSummary,
+} from "./year-review"
 import {
   LaborPage,
   laborUiStore,
@@ -21,6 +21,14 @@ import {
 } from "./page"
 
 export const LDXT_PLUGIN_ID = "ysu.ldxt"
+
+declare module "@orahako/sdk" {
+  interface OrahakoServiceMap {
+    laborYearReview: LaborYearReviewService
+  }
+}
+
+export type { LaborYearReviewService, YearReviewSummary }
 
 const ONE_HOUR_TTL_MS = 60 * 60 * 1000
 const SIX_HOUR_TTL_MS = 6 * ONE_HOUR_TTL_MS
@@ -51,9 +59,18 @@ export const ldxtPlugin = definePlugin({
       () => requireSlice(provider.getActive(), "cas")
     )
 
-    query.registerPolicy("labor-summary", { ttl: SIX_HOUR_TTL_MS, persist: true })
-    query.registerPolicy("labor-records", { ttl: SIX_HOUR_TTL_MS, persist: true })
-    query.registerPolicy("labor-activities", { ttl: ONE_HOUR_TTL_MS, persist: true })
+    query.registerPolicy("labor-summary", {
+      ttl: SIX_HOUR_TTL_MS,
+      persist: true,
+    })
+    query.registerPolicy("labor-records", {
+      ttl: SIX_HOUR_TTL_MS,
+      persist: true,
+    })
+    query.registerPolicy("labor-activities", {
+      ttl: ONE_HOUR_TTL_MS,
+      persist: true,
+    })
 
     const isEnabled = (): boolean =>
       !disposed &&
@@ -77,6 +94,26 @@ export const ldxtPlugin = definePlugin({
       enabled: isEnabled,
       requireActiveSession: true,
       fetcher: () => client.queryEnrollableActivities(),
+    })
+
+    ctx.set("laborYearReview", {
+      async summarize(year, through) {
+        const requestIdentity = JSON.stringify([
+          readSessionIdentity(),
+          provider.getSnapshot().schoolId,
+          provider.getSnapshot().generation,
+        ])
+        const records = await client.queryAllLaborRecords()
+        const responseIdentity = JSON.stringify([
+          readSessionIdentity(),
+          provider.getSnapshot().schoolId,
+          provider.getSnapshot().generation,
+        ])
+        if (requestIdentity !== responseIdentity) {
+          throw new Error("Session changed while preparing the labor year review")
+        }
+        return summarizeLaborYear(records, year, through)
+      },
     })
 
     ui.registerPage(
