@@ -1,0 +1,14 @@
+{
+  "id": "orahako.year-review",
+  "name": "年度回顾",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "kind": "feature",
+  "minAppVersion": "0.15.0",
+  "entry": "dist/index.js",
+  "categories": ["academic"],
+  "scopes": ["ysu", "demo"],
+  "inject": ["ui", "i18n", "provider", "session", "query", "router"],
+  "description": "把课表、考试和学习高光装进一盒校园明信片。还可以带上劳动教育和双创成果。",
+  "author": "Youwenqwq"
+}
