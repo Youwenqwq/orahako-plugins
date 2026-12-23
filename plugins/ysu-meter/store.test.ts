@@ -20,7 +20,7 @@ function encryptedResponse(envelope: unknown): HttpResponse {
   const payload = {
     randomStr: rs,
     timestamp: ts,
-    encryptData: bytesToBase64(
+    jmData: bytesToBase64(
       aes128EcbEncrypt(deriveKey(ts, rs), new TextEncoder().encode(JSON.stringify(envelope)))
     ),
   }
@@ -104,7 +104,7 @@ describe("meterRoomStore", () => {
         new TextDecoder().decode(
           aes128EcbDecrypt(
             deriveKey(form.get("timestamp")!, form.get("randomStr")!),
-            base64ToBytes(form.get("encryptData")!)
+            base64ToBytes(form.get("jmData")!)
           )
         )
       )

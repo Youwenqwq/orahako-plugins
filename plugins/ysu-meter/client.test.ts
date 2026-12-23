@@ -25,7 +25,7 @@ function encryptedResponse(envelope: unknown, ts = RES_TS_ODD): HttpResponse {
   const payload = {
     randomStr: RES_RS,
     timestamp: ts,
-    encryptData: bytesToBase64(
+    jmData: bytesToBase64(
       aes128EcbEncrypt(deriveKey(ts, RES_RS), new TextEncoder().encode(JSON.stringify(envelope)))
     ),
   }
@@ -56,7 +56,7 @@ describe("MeterClient 17wanxiao protocol contract", () => {
         new TextDecoder().decode(
           aes128EcbDecrypt(
             deriveKey(ts, form.get("randomStr")!),
-            base64ToBytes(form.get("encryptData")!)
+            base64ToBytes(form.get("jmData")!)
           )
         )
       )
@@ -131,7 +131,7 @@ describe("MeterClient 17wanxiao protocol contract", () => {
         new TextDecoder().decode(
           aes128EcbDecrypt(
             deriveKey(form.get("timestamp")!, form.get("randomStr")!),
-            base64ToBytes(form.get("encryptData")!)
+            base64ToBytes(form.get("jmData")!)
           )
         )
       )
@@ -237,7 +237,7 @@ describe("MeterClient 17wanxiao protocol contract", () => {
         new TextDecoder().decode(
           aes128EcbDecrypt(
             deriveKey(form.get("timestamp")!, form.get("randomStr")!),
-            base64ToBytes(form.get("encryptData")!)
+            base64ToBytes(form.get("jmData")!)
           )
         )
       )

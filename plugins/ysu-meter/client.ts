@@ -1,6 +1,7 @@
 /**
  * 17wanxiao smart water & electricity (dormitory AC meter) HTTP client.
- * Protocol: POST `SWAEEncryptServlet` with AES-128-ECB/PKCS7 payload encryption.
+ * Protocol: POST `SWAEEncryptServlet` with AES-128-ECB/PKCS7 payload encryption
+ * (encrypted payload field `jmData`, renamed from `encryptData` upstream in 2026).
  * Key = 6 digits of timestamp (first 6 if odd, last 6 if even) + 10-char `randomStr`.
  */
 
@@ -92,7 +93,7 @@ export class MeterClient {
         "x-requested-with": "com.tencent.mm",
       },
       body: new URLSearchParams({
-        encryptData,
+        jmData: encryptData,
         randomStr: rs,
         timestamp: ts,
         method: cmd,
@@ -106,7 +107,7 @@ export class MeterClient {
     const rawOuter: unknown = JSON.parse(await res.text())
     if (
       !isRecord(rawOuter) ||
-      typeof rawOuter.encryptData !== "string" ||
+      typeof rawOuter.jmData !== "string" ||
       typeof rawOuter.randomStr !== "string"
     ) {
       throw new MeterError(-1, "接口异常响应")
@@ -115,7 +116,7 @@ export class MeterClient {
     const decryptedText = new TextDecoder().decode(
       aes128EcbDecrypt(
         deriveKey(String(rawOuter.timestamp), rawOuter.randomStr),
-        base64ToBytes(rawOuter.encryptData)
+        base64ToBytes(rawOuter.jmData)
       )
     )
     const plain: unknown = JSON.parse(decryptedText)
